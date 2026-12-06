@@ -50,7 +50,7 @@ export interface Layer {
   ask?(ask: Ask, request: Request): Partial<Pick<Ask, "form" | "type" | "vary">> | void;
   /** Replace the HTML to Markdown converter, or turn conversion off. */
   convert?: Convert | false;
-  /** Send 406 when the request allowed nothing offered. Default false: send the first offer. */
+  /** In `respond`, send 406 when the request allowed nothing offered. Default false: send the first offer. `handle` never refuses. */
   strict?: boolean;
 }
 

@@ -68,7 +68,6 @@ export function whoasks(...layers: Layer[]): WhoAsks {
     async handle(request, next) {
       if (request.method !== "GET" && request.method !== "HEAD") return next(request);
       const picked = ask(request);
-      if (strict && !picked.acceptable) return refuse(picked, pageOffers);
       // Rule 7: an HTML response that passes through names what its pick depended on.
       const pass = (response: Response) =>
         isHtml(response) ? withVary(response, picked.vary) : response;
@@ -77,22 +76,29 @@ export function whoasks(...layers: Layer[]): WhoAsks {
       let canonical = request;
       if (picked.url.href !== request.url) {
         canonical = new Request(picked.url, request);
-        canonical.headers.set("accept", "text/html");
+        // HTML first, so a re-entered handle passes it through; the picked type for a route that `respond`s.
+        canonical.headers.set("accept", `text/html, ${picked.type};q=0.9`);
       }
       let app: Promise<Response> | undefined;
+      const answer = () => (app ??= Promise.resolve(next(canonical)));
       const ctx: RenderContext = {
         request,
         ask: picked,
-        next: async () => (await (app ??= Promise.resolve(next(canonical)))).clone(),
+        next: async () => (await answer()).clone(),
       };
       for (const render of renderers[picked.form] ?? []) {
         const body = await render(ctx);
         if (body != null) return shape(body, picked);
       }
 
-      const response = await ctx.next();
+      const response = await answer();
+      // Already in the picked form, such as a route that `respond`s.
+      if (response.ok && forms[picked.form]?.types.includes(mediaType(response))) {
+        return withVary(response, picked.vary);
+      }
       // A real file such as /README.md: its canonical URL is no HTML page.
-      if (picked.reason === "twin" && !(isHtml(response) && response.ok)) {
+      const twin = picked.url.pathname !== new URL(request.url).pathname;
+      if (twin && !(isHtml(response) && response.ok)) {
         return pass(await next(request));
       }
       if (picked.form === "markdown" && convert && isHtml(response)) {
@@ -133,8 +139,12 @@ function withVary(response: Response, names: readonly string[]): Response {
   return copy;
 }
 
+function mediaType(response: Response): string {
+  return (response.headers.get("content-type") ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
+}
+
 function isHtml(response: Response): boolean {
-  return /^text\/html\s*(;|$)/i.test(response.headers.get("content-type") ?? "");
+  return mediaType(response) === "text/html";
 }
 
 function contentType(type: string): string {

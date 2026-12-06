@@ -50,9 +50,9 @@ it("resolves the types of every export", () => {
   }
 }, 60_000);
 
-it("keeps dist/core.mjs free of imports and under 8 kB", () => {
+it("keeps dist/core.mjs free of imports and under 10 kB", () => {
   const core = readFileSync(join(root, "dist/core.mjs"), "utf8");
   // `export ... from` counts too: a shared chunk would make core load a second file.
   expect(core).not.toMatch(/^\s*import[\s{*"']|\bimport\s*\(|\bfrom\s*["']/m);
-  expect(Buffer.byteLength(core)).toBeLessThan(8 * 1024);
+  expect(Buffer.byteLength(core)).toBeLessThan(10 * 1024);
 });

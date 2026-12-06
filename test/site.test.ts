@@ -66,7 +66,7 @@ describe("layers merge", () => {
       {},
     );
     expect(await (await site.handle(get("/guide", "text/markdown"), page)).text()).toBe("b");
-    expect((await site.handle(get("/guide", "image/png"), page)).status).toBe(200);
+    expect((await site.respond(get("/api", "image/png"), { json: {} })).status).toBe(200);
   });
 });
 
@@ -138,13 +138,13 @@ describe("handle", () => {
     expect(await response.text()).toBe("<h1>Guide</h1>");
   });
 
-  it("asks the app for a twin's canonical URL with Accept: text/html", async () => {
+  it("asks the app for a twin's canonical URL, HTML first in Accept", async () => {
     const next = app();
     const request = get("/docs/guide.md?x=1", "text/markdown, text/html, */*");
     const response = await core({ convert }).handle(request, next);
     const canonical = next.mock.calls[0]?.[0];
     expect(canonical?.url).toBe(`${origin}/docs/guide?x=1`);
-    expect(canonical?.headers.get("accept")).toBe("text/html");
+    expect(canonical?.headers.get("accept")).toBe("text/html, text/markdown;q=0.9");
     expect(await response.text()).toBe("md:<h1>Guide</h1>");
   });
 
@@ -169,12 +169,51 @@ describe("handle", () => {
     expect(fresh.headers.get("vary")).toBe("Accept");
   });
 
-  it("sends 406 with the offered types when strict and nothing offered is allowed", async () => {
-    const next = app();
-    const response = await core({ convert, strict: true }).handle(get("/guide", "image/png"), next);
-    expect(response.status).toBe(406);
-    expect(await response.text()).toBe("text/html\ntext/markdown\ntext/x-markdown\ntext/plain");
-    expect(next).not.toHaveBeenCalled();
+  it("leaves strict to respond, so assets and JSON routes pass", async () => {
+    const site = core({ convert, strict: true });
+    const logo = new Response("png", { headers: { "content-type": "image/png" } });
+    expect(await site.handle(get("/logo.png", "image/png"), () => logo)).toBe(logo);
+    const data = Response.json({ ok: true });
+    expect(await site.handle(get("/data", "application/json"), () => data)).toBe(data);
+  });
+
+  it("reads a passing response without cloning it", async () => {
+    const logo = new Response("png", { headers: { "content-type": "image/png" } });
+    const response = await core({ convert }).handle(
+      get("/logo.png", "text/markdown, text/html, */*"),
+      () => logo,
+    );
+    expect(response).toBe(logo);
+  });
+
+  it("lets a respond route behind handle answer ?format=md and its twin", async () => {
+    const site = core({ convert });
+    const route = (request: Request) =>
+      new URL(request.url).pathname === "/api/x"
+        ? site.respond(request, { json: { ok: true }, markdown: () => "ok" })
+        : html("<h1>Not found</h1>", { status: 404 });
+    for (const path of ["/api/x?format=md", "/api/x.md"]) {
+      const response = await site.handle(get(path, "*/*"), route);
+      expect(response.status, path).toBe(200);
+      expect(await response.text(), path).toBe("ok");
+      expect(response.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
+      expect(response.headers.get("vary")).toBe("Accept");
+    }
+  });
+
+  it("still serves a real .md file when a layer changes the type", async () => {
+    const codex: Layer = {
+      ask: (ask) =>
+        ask.form === "markdown" ? { type: "text/plain", vary: ["User-Agent"] } : undefined,
+    };
+    const files = (request: Request) =>
+      new URL(request.url).pathname === "/notes.md"
+        ? new Response("# Notes", { headers: { "content-type": "text/markdown" } })
+        : html("<h1>Not found</h1>", { status: 404 });
+    const browser = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
+    const response = await core({ convert }, codex).handle(get("/notes.md", browser), files);
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe("# Notes");
   });
 
   it("drops an ask hook's change to a form the request refused", async () => {
@@ -188,6 +227,19 @@ describe("handle", () => {
 
 describe("respond", () => {
   const result = { ok: true, errors: [] };
+
+  it("sends 406 with the offered types when strict and nothing offered is allowed", async () => {
+    const markdown = vi.fn(() => "ok");
+    const response = await core({ strict: true }).respond(get("/api", "image/png"), {
+      json: result,
+      markdown,
+    });
+    expect(response.status).toBe(406);
+    expect(await response.text()).toBe(
+      "application/json\ntext/markdown\ntext/x-markdown\ntext/plain",
+    );
+    expect(markdown).not.toHaveBeenCalled();
+  });
 
   it("takes the offers from key order, the first key as default", async () => {
     const site = core();
