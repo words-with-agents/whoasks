@@ -1,0 +1,25 @@
+{
+  "compilerOptions": {
+    "noEmit": true,
+    "declaration": true,
+    "isolatedDeclarations": true,
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "target": "esnext",
+    "lib": ["esnext"],
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "resolveJsonModule": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true,
+    "types": ["node"],
+    "paths": {
+      "whoasks": ["./src/index.ts"],
+      "whoasks/core": ["./src/core.ts"],
+      "whoasks/h3": ["./src/h3.ts"]
+    }
+  },
+  "include": ["src", "test", "examples", "*.config.ts"]
+}

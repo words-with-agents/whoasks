@@ -1,0 +1,326 @@
+import { describe, expect, it, vi } from "vite-plus/test";
+import { whoasks as core } from "../src/core.ts";
+import { whoasks } from "../src/index.ts";
+import type { Convert, Layer, RenderContext } from "../src/types.ts";
+
+const origin = "https://example.com";
+const get = (path: string, accept?: string, init?: RequestInit) =>
+  new Request(origin + path, { ...init, headers: accept ? { accept } : {} });
+const html = (
+  body = "<h1>Guide</h1>",
+  init: { status?: number; headers?: Record<string, string> } = {},
+) => new Response(body, { ...init, headers: { "content-type": "text/html", ...init.headers } });
+const convert: Convert = (body) => `md:${body}`;
+const page = () => html();
+const app = () => vi.fn((_request: Request) => page());
+
+describe("layers merge", () => {
+  it("lets a later layer replace a form with the same name", () => {
+    const site = core(
+      { forms: { yaml: { types: ["application/yaml"] } } },
+      { forms: { yaml: { types: ["text/yaml"] }, markdown: { types: ["text/markdown"] } } },
+    );
+    expect(site.forms.yaml?.types).toEqual(["text/yaml"]);
+    expect(site.forms.markdown).toEqual({ types: ["text/markdown"] });
+    expect(site.forms.html?.types).toEqual(["text/html"]);
+  });
+
+  it("calls renderers in layer order and the first with a body wins", async () => {
+    const site = core(
+      { render: { markdown: () => undefined } },
+      { render: { markdown: () => "first" } },
+      { render: { markdown: () => "second" } },
+    );
+    const response = await site.handle(get("/guide", "text/markdown"), page);
+    expect(await response.text()).toBe("first");
+    expect(response.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
+  });
+
+  it("runs every ask hook in layer order, each seeing the last change", () => {
+    const seen: string[] = [];
+    const site = core(
+      { convert },
+      {
+        ask(ask) {
+          seen.push(`a:${ask.form}`);
+          return { form: "markdown" };
+        },
+      },
+      {
+        ask(ask) {
+          seen.push(`b:${ask.form}`);
+          return { type: "text/plain", vary: ["User-Agent"] };
+        },
+      },
+    );
+    const ask = site.ask(get("/guide", "*/*"));
+    expect(seen).toEqual(["a:html", "b:markdown"]);
+    expect(ask).toMatchObject({ form: "markdown", type: "text/plain", reason: "layer" });
+    expect(ask.vary).toEqual(["Accept", "User-Agent"]);
+  });
+
+  it("keeps the reason when a hook returns the pick it already has", () => {
+    const site = core({ convert }, { ask: (ask) => ({ form: ask.form, type: ask.type }) });
+    expect(site.ask(get("/guide", "text/markdown")).reason).toBe("accept");
+  });
+
+  it("takes convert and strict from the last layer that sets them", async () => {
+    const site = core(
+      { convert: () => "a", strict: true },
+      { convert: () => "b", strict: false },
+      {},
+    );
+    expect(await (await site.handle(get("/guide", "text/markdown"), page)).text()).toBe("b");
+    expect((await site.respond(get("/api", "image/png"), { json: {} })).status).toBe(200);
+  });
+});
+
+describe("handle", () => {
+  it("passes a method other than GET or HEAD to next untouched", async () => {
+    const request = get("/form", "text/markdown", { method: "POST", body: "x" });
+    const response = html("ok");
+    const next = vi.fn(() => response);
+    expect(await core({ convert }).handle(request, next)).toBe(response);
+    expect(next).toHaveBeenCalledWith(request);
+  });
+
+  it("offers html, then the rendered forms, then markdown with a converter", () => {
+    const site = core({ render: { json: () => "{}" } }, { convert });
+    expect(site.ask(get("/", "application/json")).form).toBe("json");
+    expect(site.ask(get("/", "text/markdown")).form).toBe("markdown");
+    expect(site.ask(get("/", "*/*")).form).toBe("html");
+    expect(site.ask(get("/", "text/html;q=0, */*")).form).toBe("json");
+  });
+
+  it("gives the original request to the app when html is picked", async () => {
+    const request = get("/guide", "text/html");
+    const next = app();
+    const response = await core({ convert }).handle(request, next);
+    expect(next).toHaveBeenCalledWith(request);
+    expect(await response.text()).toBe("<h1>Guide</h1>");
+    expect(response.headers.get("vary")).toBe("Accept");
+  });
+
+  it("falls through to the converter when a renderer returns nothing", async () => {
+    const site = core({ convert, render: { markdown: () => null } });
+    const response = await site.handle(get("/guide", "text/markdown"), page);
+    expect(await response.text()).toBe("md:<h1>Guide</h1>");
+  });
+
+  it("runs the app once across two renderers", async () => {
+    const next = app();
+    const peek = async (ctx: RenderContext) => void (await ctx.next()).text();
+    const site = core({ convert, render: { markdown: peek } }, { render: { markdown: peek } });
+    const response = await site.handle(get("/guide", "text/markdown"), next);
+    expect(await response.text()).toBe("md:<h1>Guide</h1>");
+    expect(next).toHaveBeenCalledOnce();
+  });
+
+  it("gives the renderers the original request when the URL needed no rewrite", async () => {
+    const request = get("/guide", "text/markdown");
+    const next = app();
+    await core({ convert }).handle(request, next);
+    expect(next).toHaveBeenCalledWith(request);
+  });
+
+  it("keeps the app's status on a converted 404 and drops the HTML byte headers", async () => {
+    const missing = () =>
+      html("<h1>Missing</h1>", {
+        status: 404,
+        headers: { "content-length": "16", "content-encoding": "gzip", etag: '"x"', "x-app": "1" },
+      });
+    const response = await core({ convert }).handle(get("/nope", "text/markdown"), missing);
+    expect(response.status).toBe(404);
+    expect(await response.text()).toBe("md:<h1>Missing</h1>");
+    expect(response.headers.get("etag")).toBeNull();
+    expect(response.headers.get("content-length")).toBeNull();
+    expect(response.headers.get("content-encoding")).toBeNull();
+    expect(response.headers.get("x-app")).toBe("1");
+  });
+
+  it("passes HTML through with convert: false", async () => {
+    const site = whoasks({ convert: false });
+    const response = await site.handle(get("/guide.md"), page);
+    expect(response.headers.get("content-type")).toBe("text/html");
+    expect(await response.text()).toBe("<h1>Guide</h1>");
+  });
+
+  it("asks the app for a twin's canonical URL, the picked type first in Accept", async () => {
+    const next = app();
+    const request = get("/docs/guide.md?x=1", "text/markdown, text/html, */*");
+    const response = await core({ convert }).handle(request, next);
+    const canonical = next.mock.calls[0]?.[0];
+    expect(canonical?.url).toBe(`${origin}/docs/guide?x=1`);
+    expect(canonical?.headers.get("accept")).toBe("text/markdown, text/html;q=0.9");
+    expect(await response.text()).toBe("md:<h1>Guide</h1>");
+  });
+
+  it("still serves a real .md file", async () => {
+    const files = (request: Request) =>
+      new URL(request.url).pathname === "/README.md"
+        ? new Response("# Readme", { headers: { "content-type": "text/markdown" } })
+        : html("<h1>Not found</h1>", { status: 404 });
+    const response = await core({ convert }).handle(get("/README.md"), files);
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe("# Readme");
+  });
+
+  it("appends Vary: Accept once and keeps an existing Vary", async () => {
+    const varied = () => html("<p>x</p>", { headers: { vary: "Cookie, accept" } });
+    const site = core({ convert });
+    for (const accept of ["text/html", "text/markdown"]) {
+      const response = await site.handle(get("/guide", accept), varied);
+      expect(response.headers.get("vary")).toBe("Cookie, accept");
+    }
+    const fresh = await site.handle(get("/guide", "text/markdown"), page);
+    expect(fresh.headers.get("vary")).toBe("Accept");
+  });
+
+  it("leaves strict to respond, so assets and JSON routes pass", async () => {
+    const site = core({ convert, strict: true });
+    const logo = new Response("png", { headers: { "content-type": "image/png" } });
+    expect(await site.handle(get("/logo.png", "image/png"), () => logo)).toBe(logo);
+    const data = Response.json({ ok: true });
+    expect(await site.handle(get("/data", "application/json"), () => data)).toBe(data);
+  });
+
+  it("reads a passing response without cloning it", async () => {
+    const logo = new Response("png", { headers: { "content-type": "image/png" } });
+    const response = await core({ convert }).handle(
+      get("/logo.png", "text/markdown, text/html, */*"),
+      () => logo,
+    );
+    expect(response).toBe(logo);
+  });
+
+  it("lets a respond route behind handle answer ?format=md and its twin", async () => {
+    const site = core({ convert });
+    const route = (request: Request) =>
+      new URL(request.url).pathname === "/api/x"
+        ? site.respond(request, { json: { ok: true }, markdown: () => "ok" })
+        : html("<h1>Not found</h1>", { status: 404 });
+    for (const path of ["/api/x?format=md", "/api/x.md"]) {
+      const response = await site.handle(get(path, "*/*"), route);
+      expect(response.status, path).toBe(200);
+      expect(await response.text(), path).toBe("ok");
+      expect(response.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
+      expect(response.headers.get("vary")).toBe("Accept");
+    }
+  });
+
+  it("keeps a respond route's own markdown on its twin when it also offers html", async () => {
+    const site = core({ convert });
+    const route = (request: Request) =>
+      site.respond(request, { html: "<h1>Page</h1>", markdown: "# Own" });
+    for (const path of ["/page.md", "/page?format=md"]) {
+      const response = await site.handle(get(path, "*/*"), route);
+      expect(await response.text(), path).toBe("# Own");
+    }
+  });
+
+  it("still serves a real .md file when a layer changes the type", async () => {
+    const codex: Layer = {
+      ask: (ask) =>
+        ask.form === "markdown" ? { type: "text/plain", vary: ["User-Agent"] } : undefined,
+    };
+    const files = (request: Request) =>
+      new URL(request.url).pathname === "/notes.md"
+        ? new Response("# Notes", { headers: { "content-type": "text/markdown" } })
+        : html("<h1>Not found</h1>", { status: 404 });
+    const browser = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
+    const response = await core({ convert }, codex).handle(get("/notes.md", browser), files);
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe("# Notes");
+  });
+
+  it("drops an ask hook's change to a form the request refused", async () => {
+    const site = core({ convert }, { ask: () => ({ form: "markdown" }) });
+    const ask = site.ask(get("/guide", "text/html, text/markdown;q=0"));
+    expect(ask).toMatchObject({ form: "html", reason: "accept" });
+    const response = await site.handle(get("/guide", "text/html, text/markdown;q=0"), page);
+    expect(await response.text()).toBe("<h1>Guide</h1>");
+  });
+});
+
+describe("respond", () => {
+  const result = { ok: true, errors: [] };
+
+  it("sends 406 with the offered types when strict and nothing offered is allowed", async () => {
+    const markdown = vi.fn(() => "ok");
+    const response = await core({ strict: true }).respond(get("/api", "image/png"), {
+      json: result,
+      markdown,
+    });
+    expect(response.status).toBe(406);
+    expect(await response.text()).toBe(
+      "application/json\ntext/markdown\ntext/x-markdown\ntext/plain",
+    );
+    expect(markdown).not.toHaveBeenCalled();
+  });
+
+  it("takes the offers from key order, the first key as default", async () => {
+    const site = core();
+    const json = await site.respond(get("/api", "*/*"), { json: result, markdown: "ok" });
+    expect(json.headers.get("content-type")).toBe("application/json");
+    const md = await site.respond(get("/api", "*/*"), { markdown: "ok", json: result });
+    expect(md.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
+    expect(md.headers.get("vary")).toBe("Accept");
+  });
+
+  it("runs only the picked function", async () => {
+    const json = vi.fn(() => result);
+    const markdown = vi.fn(() => "ok 0 errors");
+    const response = await core().respond(get("/api", "text/plain"), { json, markdown });
+    expect(await response.text()).toBe("ok 0 errors");
+    expect(response.headers.get("content-type")).toBe("text/plain; charset=utf-8");
+    expect(json).not.toHaveBeenCalled();
+  });
+
+  it("stringifies objects and applies init", async () => {
+    const response = await core().respond(get("/api"), { json: result }, { status: 201 });
+    expect(response.status).toBe(201);
+    expect(await response.json()).toEqual(result);
+  });
+
+  it("keeps a Response's status and headers", async () => {
+    const problem = new Response("{}", { status: 422, headers: { "x-id": "1" } });
+    const response = await core().respond(get("/api"), { json: () => problem });
+    expect(response.status).toBe(422);
+    expect(response.headers.get("x-id")).toBe("1");
+    expect(response.headers.get("vary")).toBe("Accept");
+  });
+
+  it("derives markdown from html when the site has a converter", async () => {
+    const site = core({ convert });
+    const response = await site.respond(
+      get("/p", "text/markdown"),
+      { html: "<p>x</p>" },
+      { status: 202 },
+    );
+    expect(response.status).toBe(202);
+    expect(response.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
+    expect(await response.text()).toBe("md:<p>x</p>");
+  });
+});
+
+describe("entries", () => {
+  it("never converts from whoasks/core with no layer", async () => {
+    const site = core();
+    const response = await site.handle(get("/guide.md", "text/markdown"), page);
+    expect(response.headers.get("content-type")).toBe("text/html");
+    expect(await response.text()).toBe("<h1>Guide</h1>");
+    const answer = await site.respond(get("/p", "text/markdown"), { html: "<p>x</p>" });
+    expect(answer.headers.get("content-type")).toBe("text/html; charset=utf-8");
+  });
+
+  it("converts with mdream from whoasks", async () => {
+    const response = await whoasks().handle(get("/guide", "text/markdown"), page);
+    expect(response.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
+    expect(await response.text()).toContain("# Guide");
+  });
+
+  it("lets a caller layer replace the mdream default", async () => {
+    const site = whoasks({ convert: () => "custom" } satisfies Layer);
+    expect(await (await site.handle(get("/guide.md"), page)).text()).toBe("custom");
+  });
+});
