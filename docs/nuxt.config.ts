@@ -69,13 +69,13 @@ export default defineNuxtConfig({
         ? {
             driver: "cloudflare",
             databaseName: "whoasks-docs",
-            databaseId: "REPLACE_D1_ID",
+            databaseId: "ca1196cf-b724-4b5e-93d5-e368e4aac1a5",
             migrateOnDeploy: true,
           }
         : true,
     kv:
       host === "cloudflare"
-        ? { driver: "cloudflare", namespaceName: "whoasks-docs", namespaceId: "REPLACE_KV_ID" }
+        ? { driver: "cloudflare", namespaceName: "whoasks-docs", namespaceId: "6ae1bdb9d5664148a62d1319b663aed2" }
         : true,
     console: true,
   },
@@ -84,6 +84,11 @@ export default defineNuxtConfig({
       wrangler: {
         routes: [{ pattern: "whoasks.loadsheet.dev", custom_domain: true }],
         workers_dev: false,
+        // The public key of the ViteHub Console link, so the Console's signed requests verify: app da982b87 is
+        // whoasks.loadsheet.dev.
+        vars: {
+          VITEHUB_CONSOLE_KEY_CONSOLE_DA982B87: "zxZKL71ff02GsJllONgWFrwJHUEzW25W6fXqWXMv4NU",
+        },
       },
     },
   },
