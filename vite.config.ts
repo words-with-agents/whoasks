@@ -1,0 +1,38 @@
+import { defineConfig, type UserConfig } from "vite-plus";
+
+// The core runs on Workers, Deno, Bun and Node, so src/** takes only web-standard APIs.
+const runtimeMessage = "src/** runs on Workers too; use web-standard APIs, not Node's.";
+
+const config: UserConfig = defineConfig({
+  test: {
+    include: ["test/**/*.test.ts"],
+  },
+  staged: {
+    "*": "vp check --fix",
+  },
+  fmt: { ignorePatterns: ["**/dist/**"] },
+  lint: {
+    ignorePatterns: ["**/dist/**"],
+    options: { typeAware: true, typeCheck: false },
+    overrides: [
+      {
+        files: ["src/**"],
+        rules: {
+          "typescript/no-explicit-any": "error",
+          "typescript/no-unnecessary-condition": "error",
+          "typescript/no-unnecessary-type-assertion": "error",
+          "no-restricted-globals": [
+            "error",
+            ...["process", "Buffer"].map((name) => ({ name, message: runtimeMessage })),
+          ],
+          "no-restricted-imports": [
+            "error",
+            { patterns: [{ group: ["node:*"], message: runtimeMessage }] },
+          ],
+        },
+      },
+    ],
+  },
+});
+
+export default config;
