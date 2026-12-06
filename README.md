@@ -10,7 +10,7 @@ The package is small on purpose: three functions and seven types. Other packages
 pnpm add whoasks
 ```
 
-`whoasks` needs Node 18 or later. `whoasks/h3` needs h3 2.0.8 or later, which needs Node 20.19. h3 is an optional peer dependency. mdream is the only runtime dependency.
+`whoasks` needs Node 22.12 or later. `whoasks/h3` needs h3 2.0.8 or later, an optional peer dependency. mdream is the only runtime dependency.
 
 ## Quick start
 
@@ -213,7 +213,7 @@ whoasks({ convert: false }); // turn it off
 
 To keep mdream out of a bundle, import from `whoasks/core`. That entry has no imports, and `dist/core.mjs` stays under 10 kB. It has no converter until you pass one, so `handle` does not offer Markdown for a page that no layer renders.
 
-mdream loads a native binary on Node. Under the `workerd` and `edge-light` export conditions it uses a wasm build with no Node builtin, and a test bundles it for workerd. The smoke job in CI loads it on Node 18 and 20, and reports whether it loads on Bun and Deno.
+mdream loads a native binary on Node. Under the `workerd` and `edge-light` export conditions it uses a wasm build with no Node builtin, and a test bundles it for workerd. The smoke job in CI loads it on Node 22.12, the oldest Node whoasks supports, and reports whether it loads on Bun and Deno.
 
 The HTML to Markdown work is [mdream](https://github.com/harlan-zw/mdream), by Harlan Wilton.
 
