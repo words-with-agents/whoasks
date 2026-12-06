@@ -1,8 +1,21 @@
-# whoasks
+<h1><img src=".github/assets/logo.svg" alt="" height="28"> whoasks</h1>
+
+<!-- automd:comark-badges packages=whoasks -->
+
+[![npm version](https://comark-ui.onmax.me/badge.svg?source=npm-version&package=whoasks&label=whoasks&icon=npm)](https://www.npmjs.com/package/whoasks)
+[![npm downloads](https://comark-ui.onmax.me/badge.svg?source=npm-downloads&package=whoasks&period=month&icon=npm)](https://www.npmjs.com/package/whoasks)
+[![CI](https://comark-ui.onmax.me/badge.svg?source=github-actions&repository=words-with-agents%2Fwhoasks&workflow=pkg-pr-new.yml&icon=github)](https://github.com/words-with-agents/whoasks/actions/workflows/pkg-pr-new.yml)
+[![license: MIT](https://comark-ui.onmax.me/badge.svg?label=license&value=MIT)](./LICENSE)
+
+<!-- /automd -->
+
+[![docs](https://comark-ui.onmax.me/badge.svg?label=docs&value=whoasks.loadsheet.dev)](https://whoasks.loadsheet.dev)
 
 whoasks picks the form of each answer from the request: HTML for people, Markdown for agents, JSON for programs. It reads `Accept`, a `.md` twin URL or `?format=`, and converts HTML to Markdown with [mdream](https://github.com/harlan-zw/mdream) when nothing else makes the Markdown.
 
 The package is small on purpose: three functions and seven types. Other packages build on it through three slots, `forms`, `render` and `ask`, so a content module or a framework can plug in without forking negotiation.
+
+[Docs](https://whoasks.loadsheet.dev) · [Installation](https://whoasks.loadsheet.dev/guide/installation) · [Negotiation](https://whoasks.loadsheet.dev/guide/negotiation) · [Layers](https://whoasks.loadsheet.dev/guide/layers) · [For agents](https://whoasks.loadsheet.dev/guide/agents) · [API](https://whoasks.loadsheet.dev/reference/api)
 
 ## Install
 

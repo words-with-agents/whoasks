@@ -2,6 +2,8 @@
 
 whoasks reads each request's `Accept`, `.md` twin or `?format=` to pick the form of the answer: HTML, Markdown, JSON or a form a layer adds. It converts HTML to Markdown with mdream. The public API is `whoasks()` returning `ask`, `respond` and `handle`, plus `mdream()` and `middleware()`. People build on it through the three slots `forms`, `render` and `ask`, plus `convert`.
 
+`docs/` is the docs site (whoasks.loadsheet.dev), a separate Nuxt app on ViteHub Docs. Its pages in `docs/content` quote the README and `test/clients.ts`; change them together. Build it with `fj pnpm --filter whoasks-docs build`.
+
 ## Rules
 
 - `src/**` takes web-standard APIs only: no `node:*` import, no `process`, no `Buffer`. Lint enforces it. Workers run this code.
