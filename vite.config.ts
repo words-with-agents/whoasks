@@ -10,7 +10,8 @@ const config: UserConfig = defineConfig({
   staged: {
     "*": "vp check --fix",
   },
-  fmt: { ignorePatterns: ["**/dist/**"] },
+  // Fixtures and golden files are byte-exact inputs and outputs of the converter.
+  fmt: { ignorePatterns: ["**/dist/**", "test/fixtures/**", "test/golden/**"] },
   lint: {
     ignorePatterns: ["**/dist/**"],
     options: { typeAware: true, typeCheck: false },
