@@ -1,6 +1,6 @@
 {
   "name": "whoasks",
-  "version": "0.0.0",
+  "version": "0.0.1",
   "description": "Picks the form of an answer from each request's Accept, .md twin or ?format=, and converts HTML to Markdown.",
   "keywords": [
     "accept",
