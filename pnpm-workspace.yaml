@@ -5,9 +5,11 @@ catalogMode: prefer
 
 catalog:
   "@types/node": ^26.6.6
+  esbuild: ^0.28.2
   glosslint: ^0.2.3
   h3: ^2.0.8
   knip: ^6.50.0
+  miniflare: ^4.20260730.0
   publint: ^0.3.25
   tsdown: ^0.23.7
   tsrs: 0.20.1-ts7.1.0-beta
@@ -17,3 +19,7 @@ catalog:
 minimumReleaseAgeExclude:
   # glosslint checks the words of the README (lint:words); words-with-agents publishes it.
   - glosslint@0.2.3
+
+allowBuilds:
+  esbuild: true
+  workerd: true

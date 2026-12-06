@@ -59,9 +59,11 @@
   },
   "devDependencies": {
     "@types/node": "catalog:",
+    "esbuild": "catalog:",
     "glosslint": "catalog:",
     "h3": "catalog:",
     "knip": "catalog:",
+    "miniflare": "catalog:",
     "publint": "catalog:",
     "tsdown": "catalog:",
     "tsrs": "catalog:",

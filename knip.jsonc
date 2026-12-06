@@ -1,7 +1,7 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  // The package entries come from tsdown.config.ts. Added here: the tests, which load the built package too.
+  // The package entries come from tsdown.config.ts. Added here: the tests, which load the built package too, and the Worker fixtures that worker.test.ts bundles.
   // A `!` marks what `knip --production` uses.
-  "entry": ["test/**/*.test.ts"],
+  "entry": ["test/**/*.test.ts", "test/fixtures/worker*.ts"],
   "project": ["src/**/*.ts!", "test/**/*.ts"],
 }
