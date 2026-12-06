@@ -59,6 +59,11 @@ describe("layers merge", () => {
     expect(ask.vary).toEqual(["Accept", "User-Agent"]);
   });
 
+  it("keeps the reason when a hook returns the pick it already has", () => {
+    const site = core({ convert }, { ask: (ask) => ({ form: ask.form, type: ask.type }) });
+    expect(site.ask(get("/guide", "text/markdown")).reason).toBe("accept");
+  });
+
   it("takes convert and strict from the last layer that sets them", async () => {
     const site = core(
       { convert: () => "a", strict: true },
@@ -84,6 +89,7 @@ describe("handle", () => {
     expect(site.ask(get("/", "application/json")).form).toBe("json");
     expect(site.ask(get("/", "text/markdown")).form).toBe("markdown");
     expect(site.ask(get("/", "*/*")).form).toBe("html");
+    expect(site.ask(get("/", "text/html;q=0, */*")).form).toBe("json");
   });
 
   it("gives the original request to the app when html is picked", async () => {
@@ -121,13 +127,14 @@ describe("handle", () => {
     const missing = () =>
       html("<h1>Missing</h1>", {
         status: 404,
-        headers: { "content-length": "16", etag: '"x"', "x-app": "1" },
+        headers: { "content-length": "16", "content-encoding": "gzip", etag: '"x"', "x-app": "1" },
       });
     const response = await core({ convert }).handle(get("/nope", "text/markdown"), missing);
     expect(response.status).toBe(404);
     expect(await response.text()).toBe("md:<h1>Missing</h1>");
     expect(response.headers.get("etag")).toBeNull();
     expect(response.headers.get("content-length")).toBeNull();
+    expect(response.headers.get("content-encoding")).toBeNull();
     expect(response.headers.get("x-app")).toBe("1");
   });
 

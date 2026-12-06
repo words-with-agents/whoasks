@@ -31,8 +31,9 @@ export function whoasks(...layers: Layer[]): WhoAsks {
       if (!change) continue;
       picked.vary.push(...(change.vary ?? []));
       const choice = allow(picked, change);
-      // allow returns the pick itself when the change keeps it.
-      if (choice && choice !== picked) Object.assign(picked, choice, { reason: "layer" });
+      if (choice && (choice.form !== picked.form || choice.type !== picked.type)) {
+        Object.assign(picked, choice, { reason: "layer" });
+      }
     }
     return picked;
   }
