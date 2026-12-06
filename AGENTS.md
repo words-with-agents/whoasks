@@ -8,7 +8,7 @@ whoasks picks the form of an answer (HTML, Markdown, JSON or a form a layer adds
 - `whoasks/core` (`dist/core.mjs`) has no `import` and stays under 10 kB. `test/dist.test.ts` enforces both. Build first.
 - A new entry needs three edits: `exports` in `package.json`, an entry in `tsdown.config.ts`, and a passing `test/dist.test.ts`, which reads `exports` and loads each one. The core entry builds alone so it loads no shared chunk.
 - The negotiation rules are in `src/negotiate.ts` and the README. Change them in code, the conformance tests and the README together.
-- Tests and the README change together. `test/readme.test.ts` requires each file in `examples/` to appear in the README as written, and `test/examples.test.ts` runs each one. `examples/` imports `whoasks` the way a user does. `tsconfig.json` paths and the alias in `vite.config.ts` point it at `src`.
+- Tests and the README change together. `test/readme.test.ts` requires each file in `examples/` to appear in the README as written, and `test/examples.test.ts` runs each one. `examples/` imports `whoasks` the way a user does. The `paths` in `tsconfig.json` point it at `src`, and `resolve.tsconfigPaths` in `vite.config.ts` makes the tests follow them.
 - Do not export `negotiate` or the `Accept` parser. `site.ask(request, offers)` gives the same answer.
 - The package is 0.x. Delete a path for an old version of our own tools instead of keeping it.
 - Install, build and test through `fj`, the shared queue: `fj pnpm build`, `fj --light pnpm test run <file>`.
