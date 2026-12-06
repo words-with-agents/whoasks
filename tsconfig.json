@@ -14,7 +14,12 @@
     "erasableSyntaxOnly": true,
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
-    "types": ["node"]
+    "types": ["node"],
+    "paths": {
+      "whoasks": ["./src/index.ts"],
+      "whoasks/core": ["./src/core.ts"],
+      "whoasks/h3": ["./src/h3.ts"]
+    }
   },
-  "include": ["src", "test", "*.config.ts"]
+  "include": ["src", "test", "examples", "*.config.ts"]
 }
