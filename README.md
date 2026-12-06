@@ -10,7 +10,7 @@ The package is small on purpose: three functions and seven types. Other packages
 pnpm add whoasks
 ```
 
-`whoasks` needs Node 18 or later. `whoasks/h3` needs h3 2.0.8 or later, which needs Node 20.19. h3 is an optional peer dependency. mdream is the only runtime dependency. It is at 0.x, so minor versions can break the API.
+`whoasks` needs Node 18 or later. `whoasks/h3` needs h3 2.0.8 or later, which needs Node 20.19. h3 is an optional peer dependency. mdream is the only runtime dependency.
 
 ## Quick start
 
@@ -62,7 +62,7 @@ site.forms; // the merged forms
 
 - `ask` reads the URL and headers and returns the pick. It is synchronous.
 - `respond` is for one route. The keys are the offers and the first key is the default. A function value runs only when its form is picked. A string is the body, a `Response` keeps its status and headers, and anything else goes through `JSON.stringify`. With an `html` key and no `markdown` key, it offers `markdown` made from the HTML.
-- `handle` wraps a whole app. A method other than GET or HEAD goes to `next` untouched. A route that already answers in the picked type, such as one that calls `respond`, passes through as is.
+- `handle` wraps a whole app. A method other than GET or HEAD goes to `next` untouched. A 2xx response already in the picked type, such as one from a route that calls `respond`, passes through as is.
 
 The types are `Layer`, `WhoAsks`, `Ask`, `Form`, `Render`, `RenderContext` and `Convert`.
 
@@ -93,7 +93,7 @@ What real clients get:
 | `Accept: text/plain`       |                                                                                                              | `text/plain`, Markdown                       | `text/plain`, agent text |
 | `Accept: application/json` |                                                                                                              | `text/html`, or 406 in `respond` when strict | `application/json`       |
 
-Only Claude Code and curl were captured by us. The Codex header comes from [PostHog/posthog.com#21381](https://github.com/PostHog/posthog.com/issues/21381). The Cursor header is a summary of Checkly's February 2026 article and was not captured again. `test/clients.ts` lists each header with its source.
+We captured only the Claude Code and curl headers ourselves. The Codex header comes from [PostHog/posthog.com#21381](https://github.com/PostHog/posthog.com/issues/21381). The Cursor header is a summary of Checkly's February 2026 article and was not captured again. `test/clients.ts` lists each header with its source.
 
 Known gap. Codex asks for a twin URL with a browser-like `Accept`, gets `text/markdown` through `*/*`, and its fetch tool rejects that type. `Accept` alone cannot tell Codex from Chrome, and the User-Agent stays out of the core. The `ask` layer below fixes it.
 
@@ -144,7 +144,7 @@ Pages that `find` knows keep their source Markdown. Every other page still gets 
 
 ### An h3 app
 
-The quick start above is the whole adapter use. `middleware(site)` is six lines. `handle` gets `event.req`. When the request was rewritten for a twin or `?format=`, it dispatches the new request from the top of the app. Nitro v3 runs on h3 v2, so `export default middleware(site)` in `server/middleware/` should work there. We did not try it.
+The quick start above is all the adapter needs. `middleware(site)` hands `event.req` to `handle`. For a twin or `?format=`, `handle` rewrites the request, and the middleware dispatches the new one from the top of the app. Nitro v3 runs on h3 v2, so `export default middleware(site)` in `server/middleware/` should work there. We did not try it.
 
 ### An API route, and the ask layer
 
@@ -213,9 +213,9 @@ whoasks({ convert: false }); // turn it off
 
 To keep mdream out of a bundle, import from `whoasks/core`. That entry has no imports, and `dist/core.mjs` stays under 10 kB. It has no converter until you pass one, so `handle` does not offer Markdown for a page that no layer renders.
 
-mdream loads a native binary on Node. Under the `workerd` and `edge-light` export conditions it uses a wasm build with no Node builtin, and a test bundles it for workerd. Whether the native binding loads on Bun, Deno and Node 18 is checked by the smoke job in CI.
+mdream loads a native binary on Node. Under the `workerd` and `edge-light` export conditions it uses a wasm build with no Node builtin, and a test bundles it for workerd. The smoke job in CI loads it on Node 18 and 20, and reports whether it loads on Bun and Deno.
 
-whoasks is built on [mdream](https://github.com/harlan-zw/mdream) by Harlan Wilton. It does the HTML to Markdown work.
+The HTML to Markdown work is [mdream](https://github.com/harlan-zw/mdream), by Harlan Wilton.
 
 ## Not included, and how to build it
 
@@ -230,7 +230,7 @@ whoasks is built on [mdream](https://github.com/harlan-zw/mdream) by Harlan Wilt
 | `Link: rel="alternate"` headers                                                                    | Wrap `handle` and append the header. `site.ask(request)` tells the wrapper what was picked.                                                                   |
 | Web Bot Auth, Markdown lint, a CLI, build helpers, migrations, redirects, a public conformance kit | Not planned. The conformance matrix is in `test/conformance.test.ts`.                                                                                         |
 
-These two snippets are not tested.
+No test runs these two snippets.
 
 Hono:
 

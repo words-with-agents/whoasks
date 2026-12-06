@@ -1,6 +1,6 @@
 # whoasks
 
-whoasks picks the form of an answer (HTML, Markdown, JSON or a form a layer adds) from each request's `Accept`, `.md` twin or `?format=`, and converts HTML to Markdown with mdream. The public API is `whoasks()` returning `ask`, `respond` and `handle`, plus `mdream()` and `middleware()`. People build on it through the three slots `forms`, `render` and `ask`, plus `convert`.
+whoasks reads each request's `Accept`, `.md` twin or `?format=` to pick the form of the answer: HTML, Markdown, JSON or a form a layer adds. It converts HTML to Markdown with mdream. The public API is `whoasks()` returning `ask`, `respond` and `handle`, plus `mdream()` and `middleware()`. People build on it through the three slots `forms`, `render` and `ask`, plus `convert`.
 
 ## Rules
 
