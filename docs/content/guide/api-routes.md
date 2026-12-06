@@ -49,10 +49,10 @@ app.get(
 
 Each client gets the form its request picked:
 
-| Client | `Content-Type` |
-| --- | --- |
-| curl, Codex | `application/json` |
-| Claude Code, Cursor | `text/markdown; charset=utf-8` |
+| Client               | `Content-Type`                             |
+| -------------------- | ------------------------------------------ |
+| curl, Codex          | `application/json`                         |
+| Claude Code, Cursor  | `text/markdown; charset=utf-8`             |
 | `Accept: text/plain` | `text/plain; charset=utf-8`, the same text |
 
 For `?url=https://a.dev`, an agent gets this text:
@@ -74,12 +74,12 @@ A key that names no form throws `whoasks: no form named "yaml"`.
 
 ## Values
 
-| Value | What is sent |
-| --- | --- |
-| A string | The string as the body |
-| A `Response` | That response, with its own status and headers, plus `Vary` |
-| Anything else | `JSON.stringify` of it |
-| A function | Its return value, by the rows above. It runs only when its form is picked |
+| Value         | What is sent                                                              |
+| ------------- | ------------------------------------------------------------------------- |
+| A string      | The string as the body                                                    |
+| A `Response`  | That response, with its own status and headers, plus `Vary`               |
+| Anything else | `JSON.stringify` of it                                                    |
+| A function    | Its return value, by the rows above. It runs only when its form is picked |
 
 A function may be async. Put expensive work in a function, so a request that picks JSON does not build the Markdown.
 

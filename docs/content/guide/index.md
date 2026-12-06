@@ -13,11 +13,11 @@ A page is written for people. An agent that fetches it gets markup to strip, and
 
 A form is a shape an answer can take. Each form has a name, a list of media types, and sometimes an `ext` suffix.
 
-| Form | For | Media types | `ext` |
-| --- | --- | --- | --- |
-| `html` | People, browsers | `text/html` | none |
-| `markdown` | Agents | `text/markdown`, `text/x-markdown`, `text/plain` | `.md` |
-| `json` | Programs | `application/json` | none |
+| Form       | For              | Media types                                      | `ext` |
+| ---------- | ---------------- | ------------------------------------------------ | ----- |
+| `html`     | People, browsers | `text/html`                                      | none  |
+| `markdown` | Agents           | `text/markdown`, `text/x-markdown`, `text/plain` | `.md` |
+| `json`     | Programs         | `application/json`                               | none  |
 
 A layer can add more forms. See [Add a form](/guide/layers#add-a-form).
 
@@ -35,25 +35,25 @@ When the request states no preference, the answer is the first form the route of
 
 `whoasks()` returns a site with three methods (`ask`, `respond`, and `handle`) plus `forms`.
 
-| Piece | What it does |
-| --- | --- |
-| `whoasks(...layers)` | Merges the layers and returns a site |
-| `site.handle(request, next)` | Goes in front of a whole app. Converts its HTML pages to Markdown when a request picks Markdown |
-| `site.respond(request, renders)` | Answers one route, from one value per form |
-| `site.ask(request)` | Returns the pick alone, without building a response |
-| `whoasks/h3` | `middleware(site)`, which plugs `handle` into an h3 app |
-| `whoasks/core` | The same `whoasks` with no converter and no imports |
-| `mdream(options)` | The default converter, with your options |
+| Piece                            | What it does                                                                                    |
+| -------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `whoasks(...layers)`             | Merges the layers and returns a site                                                            |
+| `site.handle(request, next)`     | Goes in front of a whole app. Converts its HTML pages to Markdown when a request picks Markdown |
+| `site.respond(request, renders)` | Answers one route, from one value per form                                                      |
+| `site.ask(request)`              | Returns the pick alone, without building a response                                             |
+| `whoasks/h3`                     | `middleware(site)`, which plugs `handle` into an h3 app                                         |
+| `whoasks/core`                   | The same `whoasks` with no converter and no imports                                             |
+| `mdream(options)`                | The default converter, with your options                                                        |
 
 ## Which one you need
 
-| You have | Use | Page |
-| --- | --- | --- |
-| A site of HTML pages | `handle`, once, in front of the app | [Pages](/guide/pages) |
-| A route that returns data | `respond` in that route | [API routes](/guide/api-routes) |
-| Both | Both. A route that calls `respond` works behind `handle` | [API routes](/guide/api-routes) |
-| Your own response code that only needs the decision | `ask` | [API reference](/reference/api) |
-| A content source or a framework to plug in | A layer | [Layers](/guide/layers) |
+| You have                                            | Use                                                      | Page                            |
+| --------------------------------------------------- | -------------------------------------------------------- | ------------------------------- |
+| A site of HTML pages                                | `handle`, once, in front of the app                      | [Pages](/guide/pages)           |
+| A route that returns data                           | `respond` in that route                                  | [API routes](/guide/api-routes) |
+| Both                                                | Both. A route that calls `respond` works behind `handle` | [API routes](/guide/api-routes) |
+| Your own response code that only needs the decision | `ask`                                                    | [API reference](/reference/api) |
+| A content source or a framework to plug in          | A layer                                                  | [Layers](/guide/layers)         |
 
 ## What it leaves out
 

@@ -18,13 +18,13 @@ const site = whoasks(layer);
 
 ## The slots
 
-| Slot | Type | Answers |
-| --- | --- | --- |
-| `forms` | `Record<string, Form>` | What can a request ask for |
-| `render` | `Record<string, Render>` | Who makes this form for this URL, without asking the converter |
-| `ask` | `(ask, request) => change` | Should the pick change, within what the request allowed |
-| `convert` | `Convert \| false` | How HTML becomes Markdown |
-| `strict` | `boolean` | Should `respond` answer 406 |
+| Slot      | Type                       | Answers                                                        |
+| --------- | -------------------------- | -------------------------------------------------------------- |
+| `forms`   | `Record<string, Form>`     | What can a request ask for                                     |
+| `render`  | `Record<string, Render>`   | Who makes this form for this URL, without asking the converter |
+| `ask`     | `(ask, request) => change` | Should the pick change, within what the request allowed        |
+| `convert` | `Convert \| false`         | How HTML becomes Markdown                                      |
+| `strict`  | `boolean`                  | Should `respond` answer 406                                    |
 
 ## How layers merge
 
@@ -107,11 +107,11 @@ Pages that `find` knows answer with their source Markdown. Every other page is s
 
 A renderer runs in `handle` only, for GET and HEAD, when the request picked its form. It receives `{ request, ask, next }`:
 
-| Field | What it is |
-| --- | --- |
-| `request` | The request as it arrived, twin URL included |
-| `ask` | The pick. `ask.url` is the canonical URL, `ask.type` the media type to send |
-| `next()` | The app's own response for `ask.url`. The app runs once however many renderers call it, and each call returns a fresh copy |
+| Field     | What it is                                                                                                                 |
+| --------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `request` | The request as it arrived, twin URL included                                                                               |
+| `ask`     | The pick. `ask.url` is the canonical URL, `ask.type` the media type to send                                                |
+| `next()`  | The app's own response for `ask.url`. The app runs once however many renderers call it, and each call returns a fresh copy |
 
 A renderer returns a string, a `Response`, or nothing. `null` and `undefined` let the next renderer try, then the converter.
 
@@ -175,13 +175,13 @@ With this layer, a `ChatGPT-User` request that picks Markdown gets it as `text/p
 
 It names `User-Agent` in `vary` so a cache keeps the two answers apart. See [Codex and twin URLs](/guide/negotiation#codex-and-twin-urls) for why.
 
-| Returned | Kept when |
-| --- | --- |
-| `form` | The form is offered and the request permits one of its types. After a twin or `?format=`, only the forced form is offered |
-| `type` | It is one of the form's types and the request permits it |
-| `form` alone | The type is then chosen by rule 5 |
-| `vary` | Always. The entries are appended |
-| Nothing | The pick stays |
+| Returned     | Kept when                                                                                                                 |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| `form`       | The form is offered and the request permits one of its types. After a twin or `?format=`, only the forced form is offered |
+| `type`       | It is one of the form's types and the request permits it                                                                  |
+| `form` alone | The type is then chosen by rule 5                                                                                         |
+| `vary`       | Always. The entries are appended                                                                                          |
+| Nothing      | The pick stays                                                                                                            |
 
 A change the request did not allow is dropped, so a hook cannot send a type the client refused. With `Accept: text/html, text/markdown;q=0`, a hook that returns `{ form: "markdown" }` changes nothing.
 
@@ -256,13 +256,13 @@ whoasks has no page list and writes no file. Serving the result is a normal rout
 
 ## Not included
 
-| Left out | How to build it |
-| --- | --- |
+| Left out                                               | How to build it                                                                                                                       |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
 | Adapters for Hono, Next, SvelteKit, Astro, Node `http` | Each is `site.handle(request, next)` with that framework's request and next. [Installation](/guide/installation) has Hono and Workers |
-| A Nuxt module | A Nitro middleware from `whoasks/h3`, plus a `render.markdown` layer from the content module |
-| An agent text format, a size budget | A `markdown` value passed to `respond` |
-| `llms.txt`, `sitemap.md` | A generator, as in the section above |
-| A User-Agent registry | A hook, as in [Change the pick](#change-the-pick). It sets `Vary: User-Agent` itself |
-| `problem+json` errors | A `status` in `respond`'s `init`, or a `problem` form, as in [Add a form](#add-a-form) |
-| `Link: rel="alternate"` headers | A wrapper, as in [Wrap handle](#wrap-handle) |
-| Web Bot Auth, Markdown lint, a CLI, redirects | Not planned |
+| A Nuxt module                                          | A Nitro middleware from `whoasks/h3`, plus a `render.markdown` layer from the content module                                          |
+| An agent text format, a size budget                    | A `markdown` value passed to `respond`                                                                                                |
+| `llms.txt`, `sitemap.md`                               | A generator, as in the section above                                                                                                  |
+| A User-Agent registry                                  | A hook, as in [Change the pick](#change-the-pick). It sets `Vary: User-Agent` itself                                                  |
+| `problem+json` errors                                  | A `status` in `respond`'s `init`, or a `problem` form, as in [Add a form](#add-a-form)                                                |
+| `Link: rel="alternate"` headers                        | A wrapper, as in [Wrap handle](#wrap-handle)                                                                                          |
+| Web Bot Auth, Markdown lint, a CLI, redirects          | Not planned                                                                                                                           |

@@ -18,11 +18,13 @@ Requirements and package details:
 - `whoasks/h3` needs h3 2.0.8 or later. h3 is an optional peer dependency, so install it only if you use that entry.
 
 ::callout{title="Ask your coding agent to add it"}
+
 ```text
 Add whoasks to this app, following https://whoasks.loadsheet.dev/guide/installation.
 Put site.handle in front of the app so its HTML pages also answer as Markdown, and call site.respond in routes that return data.
 Then run curl three times against one page: with -H 'Accept: text/markdown', with the .md twin URL, and with no header. Check the Content-Type and Vary of each.
 ```
+
 ::
 
 ## Put it in front of your app
@@ -124,11 +126,11 @@ export default {
 
 CI installs the packed package and runs it on three runtimes. CI reports whether `whoasks` with mdream loads on Bun and Deno without requiring it to pass there:
 
-| Runtime | `whoasks/core` | `whoasks` (with mdream) |
-| --- | --- | --- |
-| Node 22.12 | Must pass | Must pass |
-| Bun | Must pass | Reported, not required |
-| Deno 2 | Must pass | Reported, not required |
+| Runtime    | `whoasks/core` | `whoasks` (with mdream) |
+| ---------- | -------------- | ----------------------- |
+| Node 22.12 | Must pass      | Must pass               |
+| Bun        | Must pass      | Reported, not required  |
+| Deno 2     | Must pass      | Reported, not required  |
 
 ## Check it
 
@@ -174,11 +176,11 @@ The page comes back as `text/html` with `vary: Accept`.
 
 ## Entries
 
-| Import | Holds |
-| --- | --- |
-| `whoasks` | `whoasks` with mdream as its converter, `mdream`, and the seven types |
+| Import         | Holds                                                                                     |
+| -------------- | ----------------------------------------------------------------------------------------- |
+| `whoasks`      | `whoasks` with mdream as its converter, `mdream`, and the seven types                     |
 | `whoasks/core` | `whoasks` with no converter, and the seven types. It has no imports and stays under 10 kB |
-| `whoasks/h3` | `middleware` |
+| `whoasks/h3`   | `middleware`                                                                              |
 
 Use `whoasks/core` to keep mdream out of a bundle. See [Without mdream](/guide/pages#without-mdream).
 

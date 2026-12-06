@@ -11,15 +11,15 @@ icon: i-lucide-file-text
 
 ## What happens to each request
 
-| Request | What `handle` does | Answer |
-| --- | --- | --- |
-| Any method but GET or HEAD | Calls `next` with the request and returns its response untouched | The app's |
-| Picks HTML, such as a browser or plain `curl` | Calls `next` with the request | The app's page, plus `Vary: Accept` |
-| `Accept: text/markdown` | Calls `next` with the same request, then converts the HTML | Markdown, same status |
-| `/docs/guide.md` or `?format=md` | Calls `next` with the canonical URL, then converts the HTML | Markdown, same status |
-| The app answers 2xx already in the picked form | Passes it | The app's, plus `Vary` |
-| The app answers something that is not HTML, such as an image or JSON | Passes it | The app's, untouched |
-| The app's page is a 404 or a 500 and the request picked Markdown | Converts it | The error page as Markdown, with its 404 or 500 |
+| Request                                                              | What `handle` does                                               | Answer                                          |
+| -------------------------------------------------------------------- | ---------------------------------------------------------------- | ----------------------------------------------- |
+| Any method but GET or HEAD                                           | Calls `next` with the request and returns its response untouched | The app's                                       |
+| Picks HTML, such as a browser or plain `curl`                        | Calls `next` with the request                                    | The app's page, plus `Vary: Accept`             |
+| `Accept: text/markdown`                                              | Calls `next` with the same request, then converts the HTML       | Markdown, same status                           |
+| `/docs/guide.md` or `?format=md`                                     | Calls `next` with the canonical URL, then converts the HTML      | Markdown, same status                           |
+| The app answers 2xx already in the picked form                       | Passes it                                                        | The app's, plus `Vary`                          |
+| The app answers something that is not HTML, such as an image or JSON | Passes it                                                        | The app's, untouched                            |
+| The app's page is a 404 or a 500 and the request picked Markdown     | Converts it                                                      | The error page as Markdown, with its 404 or 500 |
 
 `handle` offers `html` first, then `markdown` when a converter is set. A layer with a renderer adds its form to the offers. See [Render a form from your own source](/guide/layers#render-a-form-from-your-own-source).
 

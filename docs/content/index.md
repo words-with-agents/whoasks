@@ -14,6 +14,7 @@ whoasks looks at each request and answers with HTML, Markdown or JSON. People ke
 
 #people
 
+<!-- prettier-ignore -->
 ```html
 <main><h1>Guide</h1><p>Hello</p></main>
 ```
@@ -28,6 +29,7 @@ Hello
 
 #programs
 
+<!-- prettier-ignore -->
 ```json
 {"title":"Guide","body":"Hello"}
 ```

@@ -13,11 +13,11 @@ import { whoasks as core } from "whoasks/core";
 import { middleware } from "whoasks/h3";
 ```
 
-| Import | Holds |
-| --- | --- |
-| `whoasks` | `whoasks` with mdream as its converter, `mdream`, and the seven types |
+| Import         | Holds                                                                                     |
+| -------------- | ----------------------------------------------------------------------------------------- |
+| `whoasks`      | `whoasks` with mdream as its converter, `mdream`, and the seven types                     |
 | `whoasks/core` | `whoasks` with no converter, and the seven types. It has no imports and stays under 10 kB |
-| `whoasks/h3` | `middleware` |
+| `whoasks/h3`   | `middleware`                                                                              |
 
 ## Functions
 
@@ -95,12 +95,12 @@ The merged forms: `html`, `markdown`, `json`, plus what layers added.
 
 ## Response headers
 
-| Header | Set by whoasks |
-| --- | --- |
-| `Content-Type` | The picked type. `; charset=utf-8` is added to `text/*` types. Not changed on a `Response` you return |
-| `Vary` | Each entry of `ask.vary`, once. Existing values are kept |
-| `Content-Length`, `Content-Encoding`, `ETag` | Removed from a page that was converted |
-| Status | Kept from the app's page, from `init`, or from a `Response` you return. 406 only from a strict `respond` |
+| Header                                       | Set by whoasks                                                                                           |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `Content-Type`                               | The picked type. `; charset=utf-8` is added to `text/*` types. Not changed on a `Response` you return    |
+| `Vary`                                       | Each entry of `ask.vary`, once. Existing values are kept                                                 |
+| `Content-Length`, `Content-Encoding`, `ETag` | Removed from a page that was converted                                                                   |
+| Status                                       | Kept from the app's page, from `init`, or from a `Response` you return. 406 only from a strict `respond` |
 
 ## Ask
 
@@ -115,14 +115,14 @@ interface Ask {
 }
 ```
 
-| Field | Meaning |
-| --- | --- |
-| `form` | Name of the picked form |
-| `type` | Media type to send, without parameters |
-| `reason` | What decided. See [Read the pick](/guide/negotiation#read-the-pick) |
-| `acceptable` | False when the request allowed none of the offered types |
-| `url` | The request URL without the twin suffix and without `?format=` |
-| `vary` | Request headers the pick depended on. Starts as `["Accept"]` |
+| Field        | Meaning                                                             |
+| ------------ | ------------------------------------------------------------------- |
+| `form`       | Name of the picked form                                             |
+| `type`       | Media type to send, without parameters                              |
+| `reason`     | What decided. See [Read the pick](/guide/negotiation#read-the-pick) |
+| `acceptable` | False when the request allowed none of the offered types            |
+| `url`        | The request URL without the twin suffix and without `?format=`      |
+| `vary`       | Request headers the pick depended on. Starts as `["Accept"]`        |
 
 ## Form
 
@@ -133,18 +133,18 @@ interface Form {
 }
 ```
 
-| Field | Meaning |
-| --- | --- |
+| Field   | Meaning                                                                                  |
+| ------- | ---------------------------------------------------------------------------------------- |
 | `types` | Media types that name this form in `Accept`. A wildcard or a URL override gets the first |
-| `ext` | Suffix of the twin URL, such as `.md`. Without the dot it is also a `?format=` value |
+| `ext`   | Suffix of the twin URL, such as `.md`. Without the dot it is also a `?format=` value     |
 
 Built-in forms:
 
-| Form | Media types | `ext` |
-| --- | --- | --- |
-| `html` | `text/html` | none |
+| Form       | Media types                                      | `ext` |
+| ---------- | ------------------------------------------------ | ----- |
+| `html`     | `text/html`                                      | none  |
 | `markdown` | `text/markdown`, `text/x-markdown`, `text/plain` | `.md` |
-| `json` | `application/json` | none |
+| `json`     | `application/json`                               | none  |
 
 ## Layer
 
@@ -158,13 +158,13 @@ interface Layer {
 }
 ```
 
-| Field | Meaning | Default |
-| --- | --- | --- |
-| `forms` | Add a form, or replace a built-in one by name | The three built-in forms |
-| `render` | Produce a form for a URL in `handle`. Keyed by form name | None |
-| `ask` | Change the pick. A change the request did not allow is dropped | None |
-| `convert` | The HTML to Markdown converter, or `false` for none | `mdream()` from `whoasks`, none from `whoasks/core` |
-| `strict` | In `respond`, answer 406 when the request allowed nothing offered | `false` |
+| Field     | Meaning                                                           | Default                                             |
+| --------- | ----------------------------------------------------------------- | --------------------------------------------------- |
+| `forms`   | Add a form, or replace a built-in one by name                     | The three built-in forms                            |
+| `render`  | Produce a form for a URL in `handle`. Keyed by form name          | None                                                |
+| `ask`     | Change the pick. A change the request did not allow is dropped    | None                                                |
+| `convert` | The HTML to Markdown converter, or `false` for none               | `mdream()` from `whoasks`, none from `whoasks/core` |
+| `strict`  | In `respond`, answer 406 when the request allowed nothing offered | `false`                                             |
 
 See [Layers](/guide/layers).
 

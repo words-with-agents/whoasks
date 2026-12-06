@@ -75,7 +75,11 @@ export default defineNuxtConfig({
         : true,
     kv:
       host === "cloudflare"
-        ? { driver: "cloudflare", namespaceName: "whoasks-docs", namespaceId: "6ae1bdb9d5664148a62d1319b663aed2" }
+        ? {
+            driver: "cloudflare",
+            namespaceName: "whoasks-docs",
+            namespaceId: "6ae1bdb9d5664148a62d1319b663aed2",
+          }
         : true,
     console: true,
   },
