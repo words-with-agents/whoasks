@@ -1,45 +1,54 @@
 ---
-title: API
-description: Every export of whoasks, whoasks/core and whoasks/h3, with its signature and the seven types.
-navigation.order: 1
-icon: i-lucide-braces
+title: API reference
+description: Every export of whoasks, whoasks/core and whoasks/h3, with signatures, the seven types, the built-in forms, response headers and errors.
+navigation:
+  order: 1
+  title: API
+icon: i-lucide-code
 ---
 
 ```ts
-import { whoasks, mdream } from "whoasks"; // core plus mdream
-import { whoasks as core } from "whoasks/core"; // no imports at all
+import { whoasks, mdream } from "whoasks";
+import { whoasks as core } from "whoasks/core";
 import { middleware } from "whoasks/h3";
 ```
 
+| Import | Holds |
+| --- | --- |
+| `whoasks` | `whoasks` with mdream as its converter, `mdream`, and the seven types |
+| `whoasks/core` | `whoasks` with no converter, and the seven types. It has no imports and stays under 10 kB |
+| `whoasks/h3` | `middleware` |
+
 ## Functions
 
-### `whoasks(...layers)`
-
-Merges the layers and returns a `WhoAsks`. From `whoasks` it puts `{ convert: mdream() }` first. From `whoasks/core` there is no converter until a layer sets one.
+### whoasks(...layers)
 
 ```ts
 function whoasks(...layers: Layer[]): WhoAsks;
 ```
 
-Later forms replace earlier ones. Renderers and `ask` hooks run in layer order. The last `convert` and the last `strict` win.
+- From `whoasks`: `{ convert: mdream() }` is the first layer. From `whoasks/core`: no converter until a layer sets one.
+- Merge order: later `forms` replace earlier ones, renderers and hooks run in layer order, and the last `convert` and the last `strict` win. See [How layers merge](/guide/layers#how-layers-merge).
 
-### `mdream(options?)`
-
-HTML to Markdown with mdream. Options override the defaults, and `origin` follows the request.
+### mdream(options?)
 
 ```ts
 function mdream(options?: Partial<MdreamOptions>): Convert;
 ```
 
-### `middleware(site)`
+- Exported from `whoasks` only.
+- Calls mdream's `htmlToMarkdown(html, { minimal: true, origin: url.origin, ...options })`. Your options override the two defaults. `MdreamOptions` is mdream's own type.
 
-An h3 middleware for `whoasks/h3`. It needs h3 2.0.8 or later.
+### middleware(site)
 
 ```ts
 function middleware(site: WhoAsks): Middleware;
 ```
 
-## `WhoAsks`
+- From `whoasks/h3`. `Middleware` is h3's type. Needs h3 2.0.8 or later.
+- Use: `new H3().use(middleware(site))`.
+
+## WhoAsks
 
 ```ts
 interface WhoAsks {
@@ -57,16 +66,43 @@ interface WhoAsks {
 }
 ```
 
-| Member    | What it does                                                                                     |
-| --------- | ------------------------------------------------------------------------------------------------ |
-| `forms`   | The merged forms: `html`, `markdown`, `json`, plus what layers added                             |
-| `ask`     | The decision alone. Synchronous. `offers` lists form names, default first                        |
-| `respond` | One answer in the form the request picked. The keys are the offers, the first key is the default |
-| `handle`  | The middleware. `next` is the app and gets the request it should answer                          |
+### forms
 
-## `Ask`
+The merged forms: `html`, `markdown`, `json`, plus what layers added.
 
-The decision for one request.
+### ask(request, offers?)
+
+- Synchronous. Reads the URL and the `Accept` header, then runs the hooks.
+- `offers` lists form names, default first. Without it: `html`, then each form that has a renderer, then `markdown` when a converter is set.
+- Throws `whoasks: no form named "<name>"` for an offer that is not a form.
+- See [Negotiation](/guide/negotiation).
+
+### respond(request, renders, init?)
+
+- The keys of `renders` are the offers, and the first is the default.
+- A value is a string, a `Response`, anything `JSON.stringify` takes, or a function returning one of those.
+- With `html` and no `markdown`, and a converter set, it also offers `markdown` made from the HTML.
+- With `strict`, answers 406 when nothing offered is acceptable.
+- Throws `whoasks: no form named "<name>"` for a key that is not a form.
+- See [API routes](/guide/api-routes).
+
+### handle(request, next)
+
+- `next` is the app. It gets the request it should answer: the original one, or the canonical URL for a twin or `?format=`.
+- Passes any method but GET and HEAD to `next` untouched.
+- Never answers 406.
+- See [Pages](/guide/pages).
+
+## Response headers
+
+| Header | Set by whoasks |
+| --- | --- |
+| `Content-Type` | The picked type. `; charset=utf-8` is added to `text/*` types. Not changed on a `Response` you return |
+| `Vary` | Each entry of `ask.vary`, once. Existing values are kept |
+| `Content-Length`, `Content-Encoding`, `ETag` | Removed from a page that was converted |
+| Status | Kept from the app's page, from `init`, or from a `Response` you return. 406 only from a strict `respond` |
+
+## Ask
 
 ```ts
 interface Ask {
@@ -79,18 +115,16 @@ interface Ask {
 }
 ```
 
-| Field        | Meaning                                                                      |
-| ------------ | ---------------------------------------------------------------------------- |
-| `form`       | Name of the picked form                                                      |
-| `type`       | Media type to send, without parameters                                       |
-| `reason`     | What decided. `layer` means a layer's `ask` changed the pick                 |
-| `acceptable` | False when the request allowed none of the offered types                     |
-| `url`        | The request URL without the twin suffix and without `?format=`               |
-| `vary`       | Request headers the pick depended on. Becomes `Vary`. Starts as `["Accept"]` |
+| Field | Meaning |
+| --- | --- |
+| `form` | Name of the picked form |
+| `type` | Media type to send, without parameters |
+| `reason` | What decided. See [Read the pick](/guide/negotiation#read-the-pick) |
+| `acceptable` | False when the request allowed none of the offered types |
+| `url` | The request URL without the twin suffix and without `?format=` |
+| `vary` | Request headers the pick depended on. Starts as `["Accept"]` |
 
-## `Form`
-
-A shape an answer can take. Its key in `forms` is its name.
+## Form
 
 ```ts
 interface Form {
@@ -99,22 +133,20 @@ interface Form {
 }
 ```
 
-| Field   | Meaning                                                                                  |
-| ------- | ---------------------------------------------------------------------------------------- |
+| Field | Meaning |
+| --- | --- |
 | `types` | Media types that name this form in `Accept`. A wildcard or a URL override gets the first |
-| `ext`   | Suffix of the twin URL, such as `.md`. Without the dot it is also a `?format=` value     |
+| `ext` | Suffix of the twin URL, such as `.md`. Without the dot it is also a `?format=` value |
 
-The built-in forms:
+Built-in forms:
 
-| Name       | `types`                                          | `ext` |
-| ---------- | ------------------------------------------------ | ----- |
-| `html`     | `text/html`                                      |       |
+| Form | Media types | `ext` |
+| --- | --- | --- |
+| `html` | `text/html` | none |
 | `markdown` | `text/markdown`, `text/x-markdown`, `text/plain` | `.md` |
-| `json`     | `application/json`                               |       |
+| `json` | `application/json` | none |
 
-## `Layer`
-
-Everything a caller or an integration can set.
+## Layer
 
 ```ts
 interface Layer {
@@ -126,17 +158,17 @@ interface Layer {
 }
 ```
 
-| Field     | Meaning                                                                                                |
-| --------- | ------------------------------------------------------------------------------------------------------ |
-| `forms`   | Add a form, or replace a built-in one by name                                                          |
-| `render`  | Produce a form for a URL without asking the app. Keyed by form name                                    |
-| `ask`     | Change the pick. The core drops a change the request did not allow                                     |
-| `convert` | Replace the HTML to Markdown converter, or turn conversion off                                         |
-| `strict`  | In `respond`, send 406 when the request allowed nothing offered. Default false. `handle` never refuses |
+| Field | Meaning | Default |
+| --- | --- | --- |
+| `forms` | Add a form, or replace a built-in one by name | The three built-in forms |
+| `render` | Produce a form for a URL in `handle`. Keyed by form name | None |
+| `ask` | Change the pick. A change the request did not allow is dropped | None |
+| `convert` | The HTML to Markdown converter, or `false` for none | `mdream()` from `whoasks`, none from `whoasks/core` |
+| `strict` | In `respond`, answer 406 when the request allowed nothing offered | `false` |
 
-## `Render` and `RenderContext`
+See [Layers](/guide/layers).
 
-Returns the body for a form, or nothing to let the next renderer try.
+## Render and RenderContext
 
 ```ts
 type Render = (
@@ -150,16 +182,17 @@ interface RenderContext {
 }
 ```
 
-`next()` is the app's own response for `ask.url`. It runs the app once, and each call returns a fresh clone.
+- Returns the body for a form, or nothing to let the next renderer try.
+- `next()` is the app's own response for `ask.url`. The app runs once, and each call returns a fresh copy.
 
-## `Convert`
-
-HTML to Markdown.
+## Convert
 
 ```ts
 type Convert = (html: string, ctx: { request: Request; url: URL }) => string | Promise<string>;
 ```
 
-## Types
+- `url` is the canonical URL, `request` the request as it arrived.
 
-`Ask`, `Convert`, `Form`, `Layer`, `Render`, `RenderContext` and `WhoAsks` are exported from `whoasks` and `whoasks/core`.
+## Exported types
+
+`Ask`, `Convert`, `Form`, `Layer`, `Render`, `RenderContext` and `WhoAsks` are exported from `whoasks` and from `whoasks/core`.
