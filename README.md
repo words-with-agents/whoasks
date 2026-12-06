@@ -15,7 +15,7 @@ whoasks picks the form of each answer from the request: HTML for people, Markdow
 
 The package is small on purpose: three functions and seven types. Other packages build on it through three slots, `forms`, `render` and `ask`, so a content module or a framework can plug in without forking negotiation.
 
-[Docs](https://whoasks.loadsheet.dev) · [Installation](https://whoasks.loadsheet.dev/guide/installation) · [Negotiation](https://whoasks.loadsheet.dev/guide/negotiation) · [Layers](https://whoasks.loadsheet.dev/guide/layers) · [For agents](https://whoasks.loadsheet.dev/guide/agents) · [API](https://whoasks.loadsheet.dev/reference/api)
+[Docs](https://whoasks.loadsheet.dev) · [Installation](https://whoasks.loadsheet.dev/guide/installation) · [Negotiation](https://whoasks.loadsheet.dev/guide/negotiation) · [Layers](https://whoasks.loadsheet.dev/guide/layers) · [What clients get](https://whoasks.loadsheet.dev/guide/negotiation#what-real-clients-get) · [API](https://whoasks.loadsheet.dev/reference/api)
 
 ## Install
 
@@ -93,7 +93,7 @@ For a media type, the range that applies is the most specific one in `Accept`: e
 
 Rule 3 covers a refusal. `Accept: text/html;q=0, */*` on a page gives Markdown, because `html` is not permitted and `*/*` permits `markdown`.
 
-A twin or `?format=` request reaches your app as the canonical URL with `Accept: text/html, <type>;q=0.9`. The app answers with its HTML page, and `handle` converts it.
+A twin or `?format=` request reaches your app as the canonical URL with `Accept: <type>, text/html;q=0.9`. A page route answers with its HTML, and `handle` converts it. A route that calls `respond` answers in the picked type itself.
 
 What real clients get:
 

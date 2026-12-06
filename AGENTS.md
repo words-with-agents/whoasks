@@ -18,7 +18,7 @@ whoasks reads each request's `Accept`, `.md` twin or `?format=` to pick the form
 
 ## Easy to break
 
-- `handle` gives a twin or `?format=` request the canonical URL with `Accept: text/html, <type>;q=0.9`. HTML first lets a re-entered `handle` pass it through. A 2xx response already in the picked type passes as is, so `respond` routes work behind `handle`.
+- `handle` gives a twin or `?format=` request the canonical URL with `Accept: <type>, text/html;q=0.9`. The picked type first keeps a `respond` route's own body; HTML second lets a page route still answer. A 2xx response already in the picked type passes as is, so `respond` routes and a re-entered `handle` work behind `handle`.
 - `strict` applies in `respond` only. `handle` never sends 406.
 - mdream cannot bundle into `dist`. It loads a native binary on Node and a wasm file under the `workerd` condition. `test/worker.test.ts` bundles for workerd and fails on a Node builtin by bare name as well as `node:`.
 - `test/clients.ts` marks which `Accept` headers were captured and which are unverified or synthetic. Keep those marks when you edit the client table in the README.
