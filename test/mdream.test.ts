@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { mdream } from "../src/mdream.ts";
 
 const html = readFileSync(new URL("fixtures/guide.html", import.meta.url), "utf8");

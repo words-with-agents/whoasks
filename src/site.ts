@@ -1,0 +1,142 @@
+import { negotiate } from "./negotiate.ts";
+import type { Ask, Convert, Form, Layer, Render, RenderContext, WhoAsks } from "./types.ts";
+
+const builtins: Record<string, Form> = {
+  html: { types: ["text/html"] },
+  markdown: { types: ["text/markdown", "text/x-markdown", "text/plain"], ext: ".md" },
+  json: { types: ["application/json"] },
+};
+
+/** Merges the layers: later forms replace earlier ones, renderers and `ask` hooks run in layer order, the last `convert` and `strict` win. */
+export function whoasks(...layers: Layer[]): WhoAsks {
+  const forms: Record<string, Form> = { ...builtins };
+  const renderers: Record<string, Render[]> = {};
+  for (const layer of layers) {
+    Object.assign(forms, layer.forms);
+    for (const [form, render] of Object.entries(layer.render ?? {})) {
+      (renderers[form] ??= []).push(render);
+    }
+  }
+  const convert = layers.findLast((layer) => layer.convert !== undefined)?.convert ?? false;
+  const strict = layers.findLast((layer) => layer.strict !== undefined)?.strict ?? false;
+  const pageOffers = [
+    ...new Set(["html", ...Object.keys(renderers), ...(convert ? ["markdown"] : [])]),
+  ];
+
+  function ask(request: Request, offers: readonly string[] = pageOffers): Ask {
+    const url = new URL(request.url);
+    const { ask: picked, allow } = negotiate(url, request.headers.get("accept"), forms, offers);
+    for (const layer of layers) {
+      const change = layer.ask?.(picked, request);
+      if (!change) continue;
+      picked.vary.push(...(change.vary ?? []));
+      const choice = allow(picked, change);
+      // allow returns the pick itself when the change keeps it.
+      if (choice && choice !== picked) Object.assign(picked, choice, { reason: "layer" });
+    }
+    return picked;
+  }
+
+  /** 406 with the offered types, one per line. */
+  function refuse(picked: Ask, offers: readonly string[]): Response {
+    const types = offers.flatMap((name) => forms[name]?.types ?? []);
+    return shape(types.join("\n"), { ...picked, type: "text/plain" }, { status: 406 });
+  }
+
+  return {
+    forms,
+    ask,
+
+    async respond(request, renders, init) {
+      const offers = Object.keys(renders);
+      const derive = convert !== false && offers.includes("html") && !offers.includes("markdown");
+      if (derive) offers.push("markdown");
+      const picked = ask(request, offers);
+      if (strict && !picked.acceptable) return refuse(picked, offers);
+
+      const value = async (form: string): Promise<unknown> => {
+        const render = renders[form];
+        return typeof render === "function" ? render() : render;
+      };
+      if (derive && picked.form === "markdown") {
+        const page = shape(await value("html"), { ...picked, type: "text/html" }, init);
+        return toMarkdown(page, picked, request, convert);
+      }
+      return shape(await value(picked.form), picked, init);
+    },
+
+    async handle(request, next) {
+      if (request.method !== "GET" && request.method !== "HEAD") return next(request);
+      const picked = ask(request);
+      if (strict && !picked.acceptable) return refuse(picked, pageOffers);
+      // Rule 7: an HTML response that passes through names what its pick depended on.
+      const pass = (response: Response) =>
+        isHtml(response) ? withVary(response, picked.vary) : response;
+      if (picked.form === "html") return pass(await next(request));
+
+      let canonical = request;
+      if (picked.url.href !== request.url) {
+        canonical = new Request(picked.url, request);
+        canonical.headers.set("accept", "text/html");
+      }
+      let app: Promise<Response> | undefined;
+      const ctx: RenderContext = {
+        request,
+        ask: picked,
+        next: async () => (await (app ??= Promise.resolve(next(canonical)))).clone(),
+      };
+      for (const render of renderers[picked.form] ?? []) {
+        const body = await render(ctx);
+        if (body != null) return shape(body, picked);
+      }
+
+      const response = await ctx.next();
+      // A real file such as /README.md: its canonical URL is no HTML page.
+      if (picked.reason === "twin" && !(isHtml(response) && response.ok)) {
+        return pass(await next(request));
+      }
+      if (picked.form === "markdown" && convert && isHtml(response)) {
+        return toMarkdown(response, picked, request, convert);
+      }
+      return pass(response);
+    },
+  };
+}
+
+/** A body in the picked form: a string as is, a Response with its status and headers, anything else as JSON. */
+function shape(value: unknown, picked: Ask, init?: ResponseInit): Response {
+  if (value instanceof Response) return withVary(value, picked.vary);
+  const headers = new Headers(init?.headers);
+  headers.set("content-type", contentType(picked.type));
+  const body = typeof value === "string" ? value : JSON.stringify(value);
+  return withVary(new Response(body, { ...init, headers }), picked.vary);
+}
+
+/** Converts an HTML response, keeping its status and dropping the headers that described the HTML bytes. */
+async function toMarkdown(response: Response, picked: Ask, request: Request, convert: Convert) {
+  const headers = new Headers(response.headers);
+  for (const name of ["content-length", "content-encoding", "etag"]) headers.delete(name);
+  const markdown = await convert(await response.text(), { request, url: picked.url });
+  return shape(markdown, picked, { status: response.status, headers });
+}
+
+/** A copy of the response with each name in `Vary` once. */
+function withVary(response: Response, names: readonly string[]): Response {
+  const copy = new Response(response.body, response);
+  for (const name of names) {
+    const vary = copy.headers
+      .get("vary")
+      ?.toLowerCase()
+      .split(/\s*,\s*/);
+    if (!vary?.includes(name.toLowerCase())) copy.headers.append("vary", name);
+  }
+  return copy;
+}
+
+function isHtml(response: Response): boolean {
+  return /^text\/html\s*(;|$)/i.test(response.headers.get("content-type") ?? "");
+}
+
+function contentType(type: string): string {
+  return type.startsWith("text/") ? `${type}; charset=utf-8` : type;
+}
