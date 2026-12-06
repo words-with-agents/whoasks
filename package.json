@@ -51,8 +51,8 @@
     "check": "vp check && pnpm typecheck && pnpm lint:words",
     "ready": "vp fmt && pnpm build && pnpm check && pnpm knip && pnpm test",
     "prepare": "vp config",
-    "knip": "knip && knip --production --include exports,types,files",
-    "lint:words": "glosslint check README.md"
+    "knip": "knip && knip --production --include exports,types,files --workspace .",
+    "lint:words": "glosslint check README.md docs/content"
   },
   "dependencies": {
     "mdream": "^2.2.1"
