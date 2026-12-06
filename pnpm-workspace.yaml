@@ -1,5 +1,6 @@
 packages:
   - .
+  - docs
 
 catalogMode: prefer
 
@@ -14,12 +15,19 @@ catalog:
   tsdown: ^0.23.7
   tsrs: 0.20.1-ts7.1.0-beta
   typescript: ^7.0.2
+  vite-doctor: ^0.3.3
   vite-plus: ^1.4.0
 
 minimumReleaseAgeExclude:
+  # The docs site (docs/) runs on ViteHub 0.7.0, released on 2026-12-02.
+  - "vite-hub"
+  - "@vite-hub/*"
+  # The docs site loads vite-doctor/nuxt; words-with-agents publishes it.
+  - vite-doctor
   # glosslint checks the words of the README (lint:words); words-with-agents publishes it.
   - glosslint@0.2.3
 
 allowBuilds:
   esbuild: true
+  vue-demi: true
   workerd: true

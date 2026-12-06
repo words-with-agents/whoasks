@@ -5,3 +5,4 @@ dist
 .cache
 .dist-test-*
 .nuxt
+.vite-doctor

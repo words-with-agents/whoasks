@@ -1,8 +1,21 @@
-# whoasks
+<h1><img src=".github/assets/logo.svg" alt="" height="28"> whoasks</h1>
+
+<!-- automd:comark-badges packages=whoasks -->
+
+[![npm version](https://comark-ui.onmax.me/badge.svg?source=npm-version&package=whoasks&label=whoasks&icon=npm)](https://www.npmjs.com/package/whoasks)
+[![npm downloads](https://comark-ui.onmax.me/badge.svg?source=npm-downloads&package=whoasks&period=month&icon=npm)](https://www.npmjs.com/package/whoasks)
+[![CI](https://comark-ui.onmax.me/badge.svg?source=github-actions&repository=words-with-agents%2Fwhoasks&workflow=pkg-pr-new.yml&icon=github)](https://github.com/words-with-agents/whoasks/actions/workflows/pkg-pr-new.yml)
+[![license: MIT](https://comark-ui.onmax.me/badge.svg?label=license&value=MIT)](./LICENSE)
+
+<!-- /automd -->
+
+[![docs](https://comark-ui.onmax.me/badge.svg?label=docs&value=whoasks.loadsheet.dev)](https://whoasks.loadsheet.dev)
 
 whoasks picks the form of each answer from the request: HTML for people, Markdown for agents, JSON for programs. It reads `Accept`, a `.md` twin URL or `?format=`, and converts HTML to Markdown with [mdream](https://github.com/harlan-zw/mdream) when nothing else makes the Markdown.
 
 The package is small on purpose: three functions and seven types. Other packages build on it through three slots, `forms`, `render` and `ask`, so a content module or a framework can plug in without forking negotiation.
+
+[Docs](https://whoasks.loadsheet.dev) · [Installation](https://whoasks.loadsheet.dev/guide/installation) · [Negotiation](https://whoasks.loadsheet.dev/guide/negotiation) · [Layers](https://whoasks.loadsheet.dev/guide/layers) · [What clients get](https://whoasks.loadsheet.dev/guide/negotiation#what-real-clients-get) · [API](https://whoasks.loadsheet.dev/reference/api)
 
 ## Install
 
@@ -80,7 +93,7 @@ For a media type, the range that applies is the most specific one in `Accept`: e
 
 Rule 3 covers a refusal. `Accept: text/html;q=0, */*` on a page gives Markdown, because `html` is not permitted and `*/*` permits `markdown`.
 
-A twin or `?format=` request reaches your app as the canonical URL with `Accept: text/html, <type>;q=0.9`. The app answers with its HTML page, and `handle` converts it.
+A twin or `?format=` request reaches your app as the canonical URL with `Accept: <type>, text/html;q=0.9`. A page route answers with its HTML, and `handle` converts it. A route that calls `respond` answers in the picked type itself.
 
 What real clients get:
 
