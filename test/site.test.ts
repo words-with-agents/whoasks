@@ -145,13 +145,13 @@ describe("handle", () => {
     expect(await response.text()).toBe("<h1>Guide</h1>");
   });
 
-  it("asks the app for a twin's canonical URL, HTML first in Accept", async () => {
+  it("asks the app for a twin's canonical URL, the picked type first in Accept", async () => {
     const next = app();
     const request = get("/docs/guide.md?x=1", "text/markdown, text/html, */*");
     const response = await core({ convert }).handle(request, next);
     const canonical = next.mock.calls[0]?.[0];
     expect(canonical?.url).toBe(`${origin}/docs/guide?x=1`);
-    expect(canonical?.headers.get("accept")).toBe("text/html, text/markdown;q=0.9");
+    expect(canonical?.headers.get("accept")).toBe("text/markdown, text/html;q=0.9");
     expect(await response.text()).toBe("md:<h1>Guide</h1>");
   });
 
@@ -205,6 +205,16 @@ describe("handle", () => {
       expect(await response.text(), path).toBe("ok");
       expect(response.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
       expect(response.headers.get("vary")).toBe("Accept");
+    }
+  });
+
+  it("keeps a respond route's own markdown on its twin when it also offers html", async () => {
+    const site = core({ convert });
+    const route = (request: Request) =>
+      site.respond(request, { html: "<h1>Page</h1>", markdown: "# Own" });
+    for (const path of ["/page.md", "/page?format=md"]) {
+      const response = await site.handle(get(path, "*/*"), route);
+      expect(await response.text(), path).toBe("# Own");
     }
   });
 

@@ -77,8 +77,8 @@ export function whoasks(...layers: Layer[]): WhoAsks {
       let canonical = request;
       if (picked.url.href !== request.url) {
         canonical = new Request(picked.url, request);
-        // HTML first, so a re-entered handle passes it through; the picked type for a route that `respond`s.
-        canonical.headers.set("accept", `text/html, ${picked.type};q=0.9`);
+        // The picked type first, so a route that `respond`s keeps its own body; HTML next, for pages to convert.
+        canonical.headers.set("accept", `${picked.type}, text/html;q=0.9`);
       }
       let app: Promise<Response> | undefined;
       const answer = () => (app ??= Promise.resolve(next(canonical)));
