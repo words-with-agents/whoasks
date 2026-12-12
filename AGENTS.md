@@ -11,6 +11,7 @@ whoasks reads each request's `Accept`, `.md` twin or `?format=` to pick the form
 - A new entry needs three edits: `exports` in `package.json`, an entry in `tsdown.config.ts`, and a passing `test/dist.test.ts`, which reads `exports` and loads each one. The core entry builds alone so it loads no shared chunk.
 - The negotiation rules are in `src/negotiate.ts` and the README. Change them in code, the conformance tests and the README together.
 - Tests and the README change together. `test/readme.test.ts` requires each file in `examples/` to appear in the README as written, and `test/examples.test.ts` runs each one. `examples/` imports `whoasks` the way a user does. The `paths` in `tsconfig.json` point it at `src`, and `resolve.tsconfigPaths` in `vite.config.ts` makes the tests follow them.
+- `whoasks/preference` (`dist/preference.mjs`) has no `import` and stays under 2 kB, like core, and `test/dist.test.ts` enforces both. `prefersType` has its own `Accept` reading, because it must match ViteHub's rules for a malformed q and for parameters, which `accept.ts` does not. Do not make it import `accept.ts`, and do not change one reading to match the other.
 - Do not export `negotiate` or the `Accept` parser. `site.ask(request, offers)` gives the same answer.
 - The package is 0.x. Delete a path for an old version of our own tools instead of keeping it.
 - Install, build and test through `fj`, the shared queue: `fj pnpm build`, `fj --light pnpm test run <file>`.

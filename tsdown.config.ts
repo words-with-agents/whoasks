@@ -10,9 +10,19 @@ const shared: UserConfig = {
   outputOptions: { comments: false },
 };
 
-// whoasks/core builds alone, so it gets no shared chunk to import and stays a single file.
+// whoasks/core and whoasks/preference build alone, so they get no shared chunk to import and stay single files.
 const config: UserConfig[] = defineConfig([
   { ...shared, entry: { core: "src/core.ts" }, clean: true },
+  {
+    ...shared,
+    entry: { preference: "src/preference.ts" },
+    clean: false,
+    minify: true,
+    outputOptions: {
+      comments: { legal: true, annotation: false, jsdoc: false },
+      banner: "/*! Apache-2.0; modified from ViteHub Content. See NOTICE. */",
+    },
+  },
   { ...shared, entry: { index: "src/index.ts", h3: "src/h3.ts" }, clean: false, publint: true },
 ]);
 

@@ -11,13 +11,15 @@ icon: i-lucide-code
 import { whoasks, mdream } from "whoasks";
 import { whoasks as core } from "whoasks/core";
 import { middleware } from "whoasks/h3";
+import { prefersType } from "whoasks/preference";
 ```
 
-| Import         | Holds                                                                                     |
-| -------------- | ----------------------------------------------------------------------------------------- |
-| `whoasks`      | `whoasks` with mdream as its converter, `mdream`, and the seven types                     |
-| `whoasks/core` | `whoasks` with no converter, and the seven types. It has no imports and stays under 10 kB |
-| `whoasks/h3`   | `middleware`                                                                              |
+| Import               | Holds                                                                                     |
+| -------------------- | ----------------------------------------------------------------------------------------- |
+| `whoasks`            | `whoasks` with mdream as its converter, `mdream`, and the seven types                     |
+| `whoasks/core`       | `whoasks` with no converter, and the seven types. It has no imports and stays under 10 kB |
+| `whoasks/h3`         | `middleware`                                                                              |
+| `whoasks/preference` | `prefersType`. It has no imports and stays under 2 kB                                     |
 
 ## Functions
 
@@ -38,6 +40,19 @@ function mdream(options?: Partial<MdreamOptions>): Convert;
 
 - Exported from `whoasks` only.
 - Calls mdream's `htmlToMarkdown(html, { minimal: true, origin: url.origin, ...options })`. Your options override the two defaults. `MdreamOptions` is mdream's own type.
+
+### prefersType(accept, preferred, fallback)
+
+```ts
+function prefersType(accept: string | null, preferred: string, fallback: string): boolean;
+```
+
+- From `whoasks/preference`. Compares two types you send as UTF-8, in lowercase, such as `text/markdown` and `text/html`. It does not need a `whoasks()` site.
+- True when `accept` gives `preferred` a higher q than `fallback`. On equal q, a type named exactly beats a range such as `text/*`, and else the type listed first wins.
+- When `accept` does not name `preferred`, a range gives it only when `fallback` is refused: `text/*` and `*/*` alone return false.
+- A q that is not a number counts as 1, and q is clamped to 0 to 1. A range with a parameter other than `charset=utf-8` applies to neither type. The parameters after `q` are ignored.
+- Like ViteHub Content, `prefersType` treats commas and semicolons as separators even inside quoted parameter values. A comma inside a quoted value can make part of that value count as a separate media range.
+- It is not the rule set in [Negotiation](/guide/negotiation): `whoasks()` drops a range with a malformed q and ignores parameters, and keeps doing so.
 
 ### middleware(site)
 

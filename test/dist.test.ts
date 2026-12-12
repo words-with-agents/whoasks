@@ -50,9 +50,18 @@ it("resolves the types of every export", () => {
   }
 }, 60_000);
 
+// `export ... from` counts too: a shared chunk would make the entry load a second file.
+const imports = /^\s*import[\s{*"']|\bimport\s*\(|\bfrom\s*["']/m;
+
 it("keeps dist/core.mjs free of imports and under 10 kB", () => {
   const core = readFileSync(join(root, "dist/core.mjs"), "utf8");
-  // `export ... from` counts too: a shared chunk would make core load a second file.
-  expect(core).not.toMatch(/^\s*import[\s{*"']|\bimport\s*\(|\bfrom\s*["']/m);
+  expect(core).not.toMatch(imports);
   expect(Buffer.byteLength(core)).toBeLessThan(10 * 1024);
+});
+
+it("keeps dist/preference.mjs free of imports and under 2 kB", () => {
+  const preference = readFileSync(join(root, "dist/preference.mjs"), "utf8");
+  expect(preference).toMatch(/^\/\*! Apache-2\.0; modified from ViteHub Content\./);
+  expect(preference).not.toMatch(imports);
+  expect(Buffer.byteLength(preference)).toBeLessThan(2 * 1024);
 });

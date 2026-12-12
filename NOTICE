@@ -1,0 +1,11 @@
+whoasks is licensed under the MIT license (LICENSE), except for the ViteHub
+Content adaptations below, which are licensed under Apache-2.0 (LICENSE-APACHE).
+
+src/preference.ts and dist/preference.mjs adapt ViteHub Content's Accept parser
+and matcher. The implementation was modified to compare any two UTF-8 media
+types as a standalone entry, without ViteHub's routing and user-agent logic.
+
+test/preference.test.ts adapts the upstream acceptsMarkdown assertions to use
+the new comparison API.
+
+Upstream source: https://github.com/vite-hub/vitehub/blob/19f3d350b29f88f59eda314288d56780f13efaa9/packages/content/src/markdown-negotiation.ts
