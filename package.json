@@ -12,14 +12,16 @@
   ],
   "homepage": "https://github.com/words-with-agents/whoasks#readme",
   "bugs": "https://github.com/words-with-agents/whoasks/issues",
-  "license": "MIT",
+  "license": "MIT AND Apache-2.0",
   "author": "onmax",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/words-with-agents/whoasks.git"
   },
   "files": [
-    "dist"
+    "dist",
+    "LICENSE-APACHE",
+    "NOTICE"
   ],
   "type": "module",
   "sideEffects": false,
@@ -31,6 +33,10 @@
     "./core": {
       "types": "./dist/core.d.mts",
       "default": "./dist/core.mjs"
+    },
+    "./preference": {
+      "types": "./dist/preference.d.mts",
+      "default": "./dist/preference.mjs"
     },
     "./h3": {
       "types": "./dist/h3.d.mts",

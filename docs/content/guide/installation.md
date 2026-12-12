@@ -176,11 +176,12 @@ The page comes back as `text/html` with `vary: Accept`.
 
 ## Entries
 
-| Import         | Holds                                                                                     |
-| -------------- | ----------------------------------------------------------------------------------------- |
-| `whoasks`      | `whoasks` with mdream as its converter, `mdream`, and the seven types                     |
-| `whoasks/core` | `whoasks` with no converter, and the seven types. It has no imports and stays under 10 kB |
-| `whoasks/h3`   | `middleware`                                                                              |
+| Import               | Holds                                                                                     |
+| -------------------- | ----------------------------------------------------------------------------------------- |
+| `whoasks`            | `whoasks` with mdream as its converter, `mdream`, and the seven types                     |
+| `whoasks/core`       | `whoasks` with no converter, and the seven types. It has no imports and stays under 10 kB |
+| `whoasks/h3`         | `middleware`                                                                              |
+| `whoasks/preference` | `prefersType`, for two UTF-8 types outside a site. It has no imports and stays under 2 kB |
 
 Use `whoasks/core` to keep mdream out of a bundle. See [Without mdream](/guide/pages#without-mdream).
 

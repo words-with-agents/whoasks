@@ -18,6 +18,7 @@
     "paths": {
       "whoasks": ["./src/index.ts"],
       "whoasks/core": ["./src/core.ts"],
+      "whoasks/preference": ["./src/preference.ts"],
       "whoasks/h3": ["./src/h3.ts"]
     }
   },

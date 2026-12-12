@@ -5,7 +5,7 @@
 [![npm version](https://comark-ui.onmax.me/badge.svg?source=npm-version&package=whoasks&label=whoasks&icon=npm)](https://www.npmjs.com/package/whoasks)
 [![npm downloads](https://comark-ui.onmax.me/badge.svg?source=npm-downloads&package=whoasks&period=month&icon=npm)](https://www.npmjs.com/package/whoasks)
 [![CI](https://comark-ui.onmax.me/badge.svg?source=github-actions&repository=words-with-agents%2Fwhoasks&workflow=pkg-pr-new.yml&icon=github)](https://github.com/words-with-agents/whoasks/actions/workflows/pkg-pr-new.yml)
-[![license: MIT](https://comark-ui.onmax.me/badge.svg?label=license&value=MIT)](./LICENSE)
+[![license: MIT AND Apache-2.0](https://comark-ui.onmax.me/badge.svg?label=license&value=MIT%20AND%20Apache-2.0)](./NOTICE)
 
 <!-- /automd -->
 
@@ -64,6 +64,7 @@ All three print the page as Markdown. A plain `curl` still gets HTML.
 import { whoasks, mdream } from "whoasks"; // core plus mdream
 import { whoasks as core } from "whoasks/core"; // no imports at all
 import { middleware } from "whoasks/h3";
+import { prefersType } from "whoasks/preference"; // one comparison, no imports
 
 const site = whoasks(...layers);
 
@@ -78,6 +79,22 @@ site.forms; // the merged forms
 - `handle` wraps a whole app. A method other than GET or HEAD goes to `next` untouched. A 2xx response already in the picked type, such as one from a route that calls `respond`, passes through as is.
 
 The types are `Layer`, `WhoAsks`, `Ask`, `Form`, `Render`, `RenderContext` and `Convert`.
+
+### prefersType
+
+`prefersType(accept, preferred, fallback)` answers one question for code that serves two UTF-8 types from one URL without a `whoasks()` site: does this `Accept` ask for `preferred` before `fallback`? Pass both types in lowercase.
+
+```ts
+import { prefersType } from "whoasks/preference";
+
+prefersType("text/markdown, text/html;q=0.5", "text/markdown", "text/html"); // true
+prefersType("text/*", "text/markdown", "text/html"); // false: a range never prefers
+prefersType("text/html;q=0, */*", "text/markdown", "text/html"); // true: HTML is refused
+```
+
+It is not the rule set below. `whoasks()` drops a range with a malformed q and ignores parameters. `prefersType` reads a q that is not a number as 1, and skips a range with any parameter other than `charset=utf-8`, because both types are sent as UTF-8. `whoasks/preference` has no imports and stays under 2 kB.
+
+Like ViteHub Content, `prefersType` treats commas and semicolons as separators even inside quoted parameter values. A comma inside a quoted value can make part of that value count as a separate media range.
 
 ## Negotiation rules
 
