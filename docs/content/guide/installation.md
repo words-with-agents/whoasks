@@ -20,7 +20,7 @@ Requirements and package details:
 ::callout{title="Ask your coding agent to add it"}
 
 ```text
-Add whoasks to this app, following https://whoasks.loadsheet.dev/guide/installation.
+Add whoasks to this app, following https://whoasks.wordswithagents.com/guide/installation.
 Put site.handle in front of the app so its HTML pages also answer as Markdown, and call site.respond in routes that return data.
 Then run curl three times against one page: with -H 'Accept: text/markdown', with the .md twin URL, and with no header. Check the Content-Type and Vary of each.
 ```

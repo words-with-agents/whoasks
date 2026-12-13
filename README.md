@@ -9,13 +9,13 @@
 
 <!-- /automd -->
 
-[![docs](https://comark-ui.onmax.me/badge.svg?label=docs&value=whoasks.loadsheet.dev)](https://whoasks.loadsheet.dev)
+[![docs](https://comark-ui.onmax.me/badge.svg?label=docs&value=whoasks.wordswithagents.com)](https://whoasks.wordswithagents.com)
 
 whoasks picks the form of each answer from the request: HTML for people, Markdown for agents, JSON for programs. It reads `Accept`, a `.md` twin URL or `?format=`, and converts HTML to Markdown with [mdream](https://github.com/harlan-zw/mdream) when nothing else makes the Markdown.
 
 The package is small on purpose: three functions and seven types. Other packages build on it through three slots, `forms`, `render` and `ask`, so a content module or a framework can plug in without forking negotiation.
 
-[Docs](https://whoasks.loadsheet.dev) · [Installation](https://whoasks.loadsheet.dev/guide/installation) · [Negotiation](https://whoasks.loadsheet.dev/guide/negotiation) · [Layers](https://whoasks.loadsheet.dev/guide/layers) · [What clients get](https://whoasks.loadsheet.dev/guide/negotiation#what-real-clients-get) · [API](https://whoasks.loadsheet.dev/reference/api)
+[Docs](https://whoasks.wordswithagents.com) · [Installation](https://whoasks.wordswithagents.com/guide/installation) · [Negotiation](https://whoasks.wordswithagents.com/guide/negotiation) · [Layers](https://whoasks.wordswithagents.com/guide/layers) · [What clients get](https://whoasks.wordswithagents.com/guide/negotiation#what-real-clients-get) · [API](https://whoasks.wordswithagents.com/reference/api)
 
 ## Install
 

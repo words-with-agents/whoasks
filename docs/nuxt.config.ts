@@ -36,7 +36,7 @@ export default defineNuxtConfig({
   docs: {
     site: {
       name: "whoasks",
-      url: "https://whoasks.loadsheet.dev",
+      url: "https://whoasks.wordswithagents.com",
       description:
         "Answers each request in the form its reader can use: HTML for people, Markdown for agents, JSON for programs.",
       logo: { light: "/logo.svg" },
@@ -86,7 +86,10 @@ export default defineNuxtConfig({
   nitro: {
     cloudflare: {
       wrangler: {
-        routes: [{ pattern: "whoasks.loadsheet.dev", custom_domain: true }],
+        routes: [
+          { pattern: "whoasks.wordswithagents.com", custom_domain: true },
+          { pattern: "whoasks.loadsheet.dev", custom_domain: true },
+        ],
         workers_dev: false,
         // The public key of the ViteHub Console link, so the Console's signed requests verify: app da982b87 is
         // whoasks.loadsheet.dev.
