@@ -34,7 +34,7 @@ export function route(request: Request): Promise<Response> {
 }
 ```
 
-Each key in `forms` is the form name. `types` lists the media types that name the form in `Accept`. If none is named, the first permitted one is sent. An optional `ext` adds a twin suffix and a dotless `?format=` value. Pass a string or `Response` for YAML; other values go through `JSON.stringify`.
+Each key in `forms` is the form name. `types` lists the form’s media types for `Accept`. Without a named match, the first permitted type wins, else the first. An optional `ext` adds a twin suffix and a dotless `?format=` value. Pass a string or `Response` for YAML; other values go through `JSON.stringify`.
 
 Both `Accept: application/yaml` and `?format=yaml` return this:
 
