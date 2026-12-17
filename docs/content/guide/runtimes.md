@@ -13,7 +13,7 @@ icon: i-lucide-server
 ## Before you start
 
 - Install `whoasks` ([Quick start](/guide/installation)).
-- For `whoasks/h3`, install optional peer dependency `h3` 2.0.8 or later.
+- For `whoasks/h3`, install the optional peer dependency `h3` 2.0.8 or later.
 
 ## h3
 
@@ -61,7 +61,6 @@ Transfer-Encoding: chunked
 # Guide
 
 Hello
-[curl exit 0]
 
 $ curl -i http://localhost:38417/docs/guide.md
 HTTP/1.1 200
@@ -75,7 +74,6 @@ Transfer-Encoding: chunked
 # Guide
 
 Hello
-[curl exit 0]
 
 $ curl -i http://localhost:38417/docs/guide
 HTTP/1.1 200
@@ -90,7 +88,6 @@ Transfer-Encoding: chunked
         <h1>Guide</h1>
         <p>Hello</p>
       </main>
-[curl exit 0]
 
 $ curl -i 'http://localhost:38417/docs/guide?format=md'
 HTTP/1.1 200
@@ -104,7 +101,6 @@ Transfer-Encoding: chunked
 # Guide
 
 Hello
-[curl exit 0]
 
 $ curl -i -H 'Accept: text/markdown' http://localhost:38417/missing
 HTTP/1.1 404
@@ -115,12 +111,13 @@ Connection: keep-alive
 Keep-Alive: timeout=5
 
 {"status":404,"message":"Cannot find any route matching [GET] http://localhost:38417/missing"}
-[curl exit 0]
 ```
 
 `/docs/guide.md` works with no extra route, real `.md` routes keep their own response, and h3's JSON 404 passes through untouched.
 
 ## Nitro
+
+Needs Nitro 3, which runs on h3 2.
 
 ```ts [server/middleware/whoasks.ts]
 import { whoasks } from "whoasks";
@@ -177,7 +174,7 @@ export default {
 
 ## Runtime support
 
-Tests run the h3 app, the fetch handler, and the Worker above in Miniflare. No test runs the Nitro or Hono snippets.
+The repository's tests call the h3 app and a plain fetch handler in Node, and run the Worker above in Miniflare. No test runs the Nitro or Hono snippets.
 
 | Runtime     | `whoasks/core` | `whoasks` (with mdream)      |
 | ----------- | -------------- | ---------------------------- |

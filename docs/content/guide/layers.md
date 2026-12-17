@@ -13,6 +13,7 @@ A layer is a plain object passed to `whoasks(...layers)`. Integrations are funct
 ## Before you start
 
 - Install `whoasks` ([Quick start](/guide/installation)).
+- A server that runs the code below on `http://localhost:3000` ([Runtimes](/guide/runtimes)). Replace the address with yours.
 
 ## Add a form
 
@@ -33,23 +34,12 @@ export function route(request: Request): Promise<Response> {
 }
 ```
 
-Each key in `forms` is the form name, and `types` lists matching media types (first type for wildcards and overrides). Optional `ext` adds a twin suffix and dotless `?format=` value. Pass a string for YAML; other values go through `JSON.stringify`.
+Each key in `forms` is the form name. `types` lists the media types that name the form in `Accept`; a wildcard, a twin or `?format=` sends the first one. An optional `ext` adds a twin suffix and a dotless `?format=` value. Pass a string or `Response` for YAML; other values go through `JSON.stringify`.
+
+Both `Accept: application/yaml` and `?format=yaml` return this:
 
 ```sh
 curl -i -H 'Accept: application/yaml' http://localhost:3000/data
-```
-
-```text
-HTTP 200
-content-type: application/yaml
-vary: Accept
-
-n: 1
-
-```
-
-```sh
-curl -i 'http://localhost:3000/data?format=yaml'
 ```
 
 ```text
@@ -121,7 +111,7 @@ failed validate. Missing title
 
 ## Render a form from your own source
 
-A renderer returns source Markdown before conversion runs. Here `find` stands for your own lookup, not a real ViteHub Content function.
+A renderer returns source Markdown before conversion runs. Here `find` stands for your content source's own lookup.
 
 ```ts [content-layer.ts]
 import { whoasks, type Layer, type WhoAsks } from "whoasks";
@@ -159,7 +149,7 @@ From the source file.
 
 ```
 
-Renderers run only in `handle` for GET and HEAD (never in `respond`, and never under `html`). Rendered forms join page offers after `html` in layer order. Returning a string sends status `200` with the picked type and `Vary`. Returning `null` or `undefined` falls through to the next renderer and mdream. See [`RenderContext`](/reference/api#render-and-rendercontext).
+Renderers run only in `handle` for GET and HEAD (never in `respond`, and never under `html`). Rendered forms join the page offers after `html` in layer order. Returning a string sends status `200` with the picked type and `Vary`. Returning `null` or `undefined` tries the next renderer, then the app (and the converter for `markdown`). See [`RenderContext`](/reference/api#render-and-rendercontext).
 
 To check the app's status first, call `next()` and return `undefined` when `!page.ok`.
 
@@ -181,7 +171,7 @@ export function contentMarkdown(find: Find): Layer {
 }
 ```
 
-For `GET /missing` (`Accept: text/markdown`), the app runs once and its 404 converts (for `Accept` or `?format=md`).
+For `/missing` with `Accept: text/markdown` or `?format=md`, the app runs once and its 404 page is converted.
 
 ```sh
 curl -i -H 'Accept: text/markdown' http://localhost:3000/missing
@@ -235,7 +225,7 @@ From the source file.
 
 ## Change the pick
 
-An `ask` hook runs in `handle` and `respond` after negotiation rules and returns `{ form?, type?, vary? }` or nothing.
+An `ask` hook runs in `handle` and `respond` after the negotiation rules and returns `{ form?, type?, vary? }` or nothing.
 
 ```ts [codex.ts]
 import { whoasks, type Layer } from "whoasks";
@@ -253,6 +243,7 @@ export const site = whoasks(codexText);
 
 For `/docs/guide.md` with Codex's headers (`ChatGPT-User`), `site.ask(request)` and `site.handle` return these answers ([What real clients get](/guide/negotiation#what-real-clients-get)).
 
+<!-- prettier-ignore -->
 ```json
 {
   "form": "markdown",
@@ -260,7 +251,10 @@ For `/docs/guide.md` with Codex's headers (`ChatGPT-User`), `site.ask(request)` 
   "reason": "layer",
   "acceptable": true,
   "url": "http://localhost:3000/docs/guide",
-  "vary": ["Accept", "User-Agent"]
+  "vary": [
+    "Accept",
+    "User-Agent"
+  ]
 }
 ```
 
@@ -281,7 +275,7 @@ vary: Accept, User-Agent
 Hello
 ```
 
-A change a hook returns is dropped when the request did not allow it. For example, `{ form: "markdown" }` is dropped for `Accept: text/html, text/markdown;q=0`, and `{ form: "html" }` is dropped on a `.md` twin. Returned `vary` entries are always appended. Returning the current pick leaves `reason` alone, and returning nothing lets you log picks.
+A change a hook returns is dropped when the request did not allow it. For example, `{ form: "markdown" }` is dropped for `Accept: text/html, text/markdown;q=0`, and `{ form: "html" }` is dropped on a `.md` twin. Name every header the hook reads in `vary`, as `codexText` names `User-Agent`, so caches keep the answers apart; `vary` entries are appended even when the change is dropped. Returning the current pick leaves `reason` alone, and returning nothing lets you log picks.
 
 ```ts [log.ts]
 import type { Layer } from "whoasks";
@@ -292,6 +286,8 @@ export const log: Layer = {
   },
 };
 ```
+
+Output for `Accept: text/markdown`, `/docs/guide.md`, `?format=md`, a browser, `*/*`, and `Accept: application/json`:
 
 ```text
 accept markdown /docs/guide

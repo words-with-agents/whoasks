@@ -35,7 +35,7 @@ export async function withAlternate(
 }
 ```
 
-Browser requests to `/docs/guide` and `/`, then `Accept: text/markdown`:
+With a server on `http://localhost:3000` that calls `withAlternate`, a browser's requests for `/docs/guide` and `/` get the header, and `Accept: text/markdown` does not:
 
 ```sh
 curl -i -H 'Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' http://localhost:3000/docs/guide
@@ -78,7 +78,7 @@ Hello
 ```
 
 > [!NOTE]
-> Adds `Link` to images and 404s too; check `Content-Type` for HTML only.
+> `withAlternate` also adds `Link` to images and 404 pages. To skip them, add it only when `response.ok` is true and `Content-Type` is `text/html`.
 
 ## Full-text file from twins
 
@@ -134,7 +134,7 @@ Four functions.
 - **Agent text format and budget**: return it in `markdown` via [`respond`](/guide/api-routes).
 - **`llms.txt` and `sitemap.md`**: generate like `build-full.mjs`.
 - **`User-Agent` rules**: an `ask` hook with `vary: ["User-Agent"]` ([Layers](/guide/layers#change-the-pick)).
-- **`problem+json` errors**: `status` in `respond` or a `problem` form ([Add a form](/guide/layers#add-a-form)).
+- **`problem+json` errors**: a `problem` form with `status` in `respond`, or return a `Response` ([Add a form](/guide/layers#add-a-form)).
 
 ## Next
 

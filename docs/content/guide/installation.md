@@ -6,7 +6,7 @@ navigation:
 icon: i-lucide-download
 ---
 
-Put `site.handle` in front of a fetch handler and verify HTML, Markdown, and `.md` twin responses in three steps.
+Put `site.handle` in front of a fetch handler, then check three answers: HTML, Markdown, and the page's twin, the same URL with `.md` added.
 
 ::callout{title="Ask your coding agent to add it"}
 
@@ -21,8 +21,7 @@ Then run curl three times against one page: with -H 'Accept: text/markdown', wit
 ## Before you start
 
 - Node 22.12 or later.
-- ES modules only (`"type": "module"`).
-- `mdream` is the only runtime dependency.
+- ES modules: whoasks has no CommonJS build, so load it with `import`.
 
 ::steps
 
@@ -69,7 +68,7 @@ for (const [path, headers] of requests) {
 node check.mjs
 ```
 
-Compare status, `content-type`, and `vary` against this output:
+Compare the status, `content-type`, and `vary` against this output:
 
 ```text
 GET /docs/guide Accept: text/html

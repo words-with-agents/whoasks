@@ -7,7 +7,7 @@ navigation:
 icon: i-lucide-code
 ---
 
-whoasks reads no config file and no environment variable (`src/**` uses web-standard APIs only).
+whoasks reads no config file and no environment variable.
 
 ```ts
 import { whoasks, mdream } from "whoasks";
@@ -20,7 +20,7 @@ import { prefersType } from "whoasks/preference";
 | -------------------- | ---------------------------- | ----------------------------------------------------- |
 | `whoasks`            | `whoasks`, `mdream`, 7 types | Default `{ convert: mdream() }` first layer           |
 | `whoasks/core`       | `whoasks`, 7 types           | No converter, no imports, `dist/core.mjs` under 10 kB |
-| `whoasks/h3`         | `middleware`                 | Optional peer `h3` `>=2.0.8`                          |
+| `whoasks/h3`         | `middleware`                 | Optional peer `h3` `^2.0.8`                           |
 | `whoasks/preference` | `prefersType`                | No imports, `dist/preference.mjs` under 2 kB          |
 
 Types exported from `whoasks` and `whoasks/core`: `Ask`, `Convert`, `Form`, `Layer`, `Render`, `RenderContext`, `WhoAsks`.
@@ -49,7 +49,7 @@ From `"whoasks"` only. Calls `htmlToMarkdown(html, { minimal: true, origin: url.
 function middleware(site: WhoAsks): Middleware;
 ```
 
-From `"whoasks/h3"` (`Middleware` is h3's type; needs h3 `>=2.0.8`). Use with `new H3().use(middleware(site))` ([Runtimes](/guide/runtimes)).
+From `"whoasks/h3"` (`Middleware` is h3's type; needs h3 `^2.0.8`). Use with `new H3().use(middleware(site))` ([Runtimes](/guide/runtimes)).
 
 ### prefersType(accept, preferred, fallback)
 
@@ -57,7 +57,7 @@ From `"whoasks/h3"` (`Middleware` is h3's type; needs h3 `>=2.0.8`). Use with `n
 function prefersType(accept: string | null, preferred: string, fallback: string): boolean;
 ```
 
-Compares two lowercase UTF-8 types without a site (`null` or `""` returns `false`). Higher `q` wins; ties favor exact matches over ranges, then earlier order. Without an exact `preferred`, a range returns `true` only when `fallback` has `q=0` or no range covers `fallback` (`text/*` and `*/*` alone return `false`). Non-numeric `q` reads as `1`, parameters other than `charset=utf-8` drop the range, parameters after `q` are ignored, and commas or semicolons split inside quotes. Unlike `whoasks()` ([Negotiation](/guide/negotiation)), malformed `q` is not dropped.
+Returns `true` when `accept` asks for `preferred` before `fallback`. It needs no site. Pass both types in lowercase; they are types you send as UTF-8. `null` or `""` returns `false`. The higher `q` wins; on a tie an exact type beats a range, then the type listed first wins. When `accept` does not name `preferred`, a range gives it only if `fallback` has `q=0` or no range covers it. Alone, `text/*` or `*/*` returns `false`. A `q` that is not a number counts as `1`. A range with a parameter other than `charset=utf-8` applies to neither type. Parameters after `q` are ignored, and a comma or semicolon inside quotes still splits the header. Instead, `whoasks()` drops a range with a malformed `q` and ignores parameters other than `q` ([Negotiation](/guide/negotiation)).
 
 ```text
 prefersType("application/*", "application/json", "text/html") -> true
@@ -89,12 +89,12 @@ interface WhoAsks {
 }
 ```
 
-| Member                             | Behavior                                                                                                                                                    |
-| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `forms`                            | Merged `html`, `markdown`, `json`, and layer forms                                                                                                          |
-| `ask(request, offers?)`            | Synchronous; default `offers` are page offers (`html`, rendered forms, `markdown` if converting). See [Negotiation](/guide/negotiation)                     |
-| `respond(request, renders, init?)` | Keys are offers (first is default); derives `markdown` last from `html` when converting; `406` when `strict: true`. See [API routes](/guide/api-routes)     |
-| `handle(request, next)`            | Rewrites to canonical URL only for non-HTML picks (`?format=html` reaches `next` unchanged); non-GET/HEAD untouched; never `406`. See [Pages](/guide/pages) |
+| Member                             | Behavior                                                                                                                                                                                        |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `forms`                            | Merged `html`, `markdown`, `json`, and layer forms                                                                                                                                              |
+| `ask(request, offers?)`            | Synchronous; `offers` lists form names, default first (defaults to page offers: `html`, rendered forms, `markdown` if converting). See [Negotiation](/guide/negotiation)                        |
+| `respond(request, renders, init?)` | Keys are offers (first is default); derives `markdown` last from `html` when converting; `406` when `strict: true` and the request permits nothing offered. See [API routes](/guide/api-routes) |
+| `handle(request, next)`            | Rewrites to canonical URL only for non-HTML picks (`?format=html` reaches `next` unchanged); non-GET/HEAD untouched; never `406`. See [Pages](/guide/pages)                                     |
 
 | `renders` value          | Sent as                                                  |
 | ------------------------ | -------------------------------------------------------- |
@@ -115,13 +115,13 @@ interface Layer {
 }
 ```
 
-| Slot      | Default           | Merge rule                                | Meaning                    |
-| --------- | ----------------- | ----------------------------------------- | -------------------------- |
-| `forms`   | Built-ins         | Later replaces same name                  | Add or replace forms       |
-| `render`  | None              | Appended per form; first non-nullish wins | Produce form in `handle`   |
-| `ask`     | None              | All run in layer order                    | Adjust pick or log         |
-| `convert` | `mdream()` / none | Last defined wins (`undefined` ignored)   | HTML to Markdown converter |
-| `strict`  | `false`           | Last defined wins (`undefined` ignored)   | Enable `406` in `respond`  |
+| Slot      | Default           | Merge rule                                        | Meaning                    |
+| --------- | ----------------- | ------------------------------------------------- | -------------------------- |
+| `forms`   | Built-ins         | Later replaces same name                          | Add or replace forms       |
+| `render`  | None              | Appended per form; first non-nullish wins         | Produce form in `handle`   |
+| `ask`     | None              | All run in layer order; each sees earlier changes | Adjust pick or log         |
+| `convert` | `mdream()` / none | Last defined wins (`undefined` ignored)           | HTML to Markdown converter |
+| `strict`  | `false`           | Last defined wins (`undefined` ignored)           | Enable `406` in `respond`  |
 
 A change a hook returns is dropped when the request did not allow it ([Layers](/guide/layers)):
 
@@ -133,6 +133,8 @@ A change a hook returns is dropped when the request did not allow it ([Layers](/
 | `vary`       | Always appended, even if `form` or `type` is dropped                    |
 
 ## Form
+
+A form is a shape an answer can take: a name (its key in `forms`), its media types, and an optional `ext`.
 
 ```ts
 interface Form {
@@ -203,7 +205,7 @@ interface RenderContext {
 type Convert = (html: string, ctx: { request: Request; url: URL }) => string | Promise<string>;
 ```
 
-`url` is canonical and `request` is original ([Converter](/guide/converter)).
+The `url` is canonical and `request` is the original request ([Converter](/guide/converter)).
 
 ## Response headers
 

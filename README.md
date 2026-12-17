@@ -174,7 +174,7 @@ Pages that `find` knows keep their source Markdown. Every other page still gets 
 
 ### An h3 app
 
-The quick start above is all the adapter needs. `middleware(site)` hands `event.req` to `handle`. For a twin or `?format=`, `handle` rewrites the request, and the middleware dispatches the new one from the top of the app. Nitro v3 runs on h3 v2, so `export default middleware(site)` in `server/middleware/` should work there. We did not try it.
+The quick start above is all the adapter needs. `middleware(site)` hands `event.req` to `handle`. For a non-HTML twin or `?format=`, `handle` rewrites the request, and the middleware dispatches the new one from the top of the app. Nitro v3 runs on h3 v2, so `export default middleware(site)` in `server/middleware/` should work there. We did not try it.
 
 ### An API route, and the ask layer
 
@@ -256,7 +256,7 @@ The HTML to Markdown work is [mdream](https://github.com/harlan-zw/mdream), by H
 | Agent text grammar and budget                                                                      | A `markdown` value passed to `respond`. The core has no budget and no `?full=1`.                                                                              |
 | llms.txt, sitemap.md, server cards                                                                 | A generator walks its own page list and calls `site.handle(new Request(origin + path + ".md"), app)`. Serving the file is a `render` entry or a normal route. |
 | User-Agent registry and tie-break                                                                  | An `ask` layer, as above. It sets `Vary: User-Agent` itself.                                                                                                  |
-| `problem+json` errors                                                                              | `respond(request, { json: problem, markdown: text }, { status: 422 })`, or a `problem` form added through `forms`.                                            |
+| `problem+json` errors                                                                              | A `problem` form added through `forms` with `{ status: 422 }` in `respond`, or return a `Response` directly.                                                  |
 | `Link: rel="alternate"` headers                                                                    | Wrap `handle` and append the header. `site.ask(request)` tells the wrapper what was picked.                                                                   |
 | Web Bot Auth, Markdown lint, a CLI, build helpers, migrations, redirects, a public conformance kit | Not planned. The conformance matrix is in `test/conformance.test.ts`.                                                                                         |
 

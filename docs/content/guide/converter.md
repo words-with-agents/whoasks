@@ -13,11 +13,13 @@ Configure [mdream](https://github.com/harlan-zw/mdream), plug in your own conver
 ## Before you start
 
 - Install `whoasks` ([Quick start](/guide/installation)).
+- A server behind `handle` ([Runtimes](/guide/runtimes)). The first two captures serve `guide.html` at `https://docs.example.com/guide`; the rest use `http://localhost:3000`, where only `/docs/guide` exists.
 
 ## What mdream keeps and drops
 
-Importing `whoasks` from `"whoasks"` sets `mdream()` first, calling `htmlToMarkdown(html, { minimal: true, origin: url.origin, ...options })`. Conversion in `handle` runs only for `markdown`.
+Importing `whoasks` from `"whoasks"` defaults to `mdream()`, calling `htmlToMarkdown(html, { minimal: true, origin: url.origin, ...options })`. Conversion in `handle` runs only for `markdown`.
 
+<!-- prettier-ignore -->
 ```html [guide.html]
 <!doctype html>
 <html lang="en">
@@ -40,13 +42,7 @@ Importing `whoasks` from `"whoasks"` sets `mdream()` first, calling `htmlToMarkd
       <h2>Next steps</h2>
       <ul>
         <li>Pick a form per request</li>
-        <li>
-          Read
-          <a
-            href="https://example.com/changelog?utm_source=newsletter&amp;utm_medium=email&amp;page=2"
-            >the changelog</a
-          >
-        </li>
+        <li>Read <a href="https://example.com/changelog?utm_source=newsletter&amp;utm_medium=email&amp;page=2">the changelog</a></li>
       </ul>
     </main>
     <footer>
@@ -88,7 +84,7 @@ pnpm add whoasks
 - Read [the changelog](https://example.com/changelog?page=2)
 ````
 
-Relative links become absolute, `<nav>` and `<footer>` are dropped, `utm_source` and `utm_medium` are stripped while `page=2` stays, and `<title>` and meta description become front matter.
+Relative links become absolute, `<nav>` and `<footer>` are dropped, `utm_source` and `utm_medium` are stripped while `page=2` stays, and `<title>` and the meta description become front matter.
 
 ## Change options, swap, or turn off
 
@@ -107,7 +103,7 @@ export const withCustom = whoasks({ convert: custom });
 export const noConvert = whoasks({ convert: false });
 ```
 
-The last layer setting `convert` wins. A converter receives `(html, { request, url })` with canonical `url` and returns a string or promise. On `guide.html`, `withCustom` returns this response.
+The last layer that sets `convert` wins. A converter receives `(html, { request, url })` with the canonical `url` and returns a string or a promise. On `guide.html`, `withCustom` returns this response.
 
 ```sh
 curl -i -H 'Accept: text/markdown' https://docs.example.com/guide

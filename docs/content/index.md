@@ -54,7 +54,7 @@ export function route(request: Request): Promise<Response> {
 }
 ```
 
-The first key is the default, so plain `curl` (`Accept: */*`) gets HTML. With no `markdown` key, whoasks converts HTML with mdream.
+The first key is the default, so plain `curl` (`Accept: */*`) gets HTML. With no `markdown` key, whoasks converts the HTML to Markdown with [mdream](https://github.com/harlan-zw/mdream).
 
 ::card-group
 
@@ -67,7 +67,7 @@ You have a data route that answers in several forms.
 :::
 
 :::card{title="Custom setups with layers" icon="i-lucide-layers" to="/guide/layers"}
-You want another form, source Markdown, or a pick hook.
+You want another form, Markdown from your own source, or to change which form a request gets.
 :::
 
 :::card{title="Negotiation rules" icon="i-lucide-scale" to="/guide/negotiation"}

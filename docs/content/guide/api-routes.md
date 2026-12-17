@@ -13,6 +13,7 @@ Call `site.respond(request, renders, init?)` on a route that answers programs an
 ## Before you start
 
 - Install `whoasks` ([Quick start](/guide/installation)).
+- A server that runs the code below on `http://localhost:3000` ([Runtimes](/guide/runtimes)). Replace the address with yours.
 
 ## Answer one route
 
@@ -88,20 +89,10 @@ failed validate 1 errors, https://a.dev
 error E1 Missing title. fix: Add a <title>
 ```
 
+Both `Accept: text/html` and `Accept: application/xml` get the first key:
+
 ```sh
 curl -i -H 'Accept: text/html' 'http://localhost:3000/api/validate?url=https://a.dev'
-```
-
-```text
-HTTP 200
-content-type: application/json
-vary: Accept
-
-{"ok":false,"url":"https://a.dev","errors":[{"code":"E1","message":"Missing title","fix":"Add a <title>"}]}
-```
-
-```sh
-curl -i -H 'Accept: application/xml' 'http://localhost:3000/api/validate?url=https://a.dev'
 ```
 
 ```text
@@ -223,7 +214,7 @@ x-app: 1
 Hello
 ```
 
-With `html` and no `markdown`, `respond` offers derived `markdown` last. It keeps status and headers from `init` or an `html` `Response`, dropping `content-length`, `content-encoding`, and `etag`. Without a converter (`whoasks/core` or `convert: false`), nothing is derived and `Accept: text/markdown` gets HTML. Adding a `markdown` key wins over conversion.
+With `html` and no `markdown`, `respond` offers derived `markdown` last. It keeps the status and headers from `init` or an `html` `Response`, dropping `content-length`, `content-encoding`, and `etag`. Without a converter (`whoasks/core` or `convert: false`), nothing is derived and `Accept: text/markdown` gets HTML. Adding a `markdown` key wins over conversion.
 
 ## Refuse with 406
 
@@ -259,7 +250,7 @@ text/x-markdown
 text/plain
 ```
 
-By default, an unallowed `Accept` gets the first key (`200`). With `strict: true`, `respond` returns `406` (`text/plain; charset=utf-8`, `Vary: Accept`, ignoring `init`), listing offered types without running `renders`. `strict` applies only to `respond`; `handle` never refuses.
+By default, an unallowed `Accept` gets the first key (`200`). With `strict: true`, `respond` returns `406` (`text/plain; charset=utf-8`, `Vary: Accept`, ignoring `init`), listing the offered types without running `renders`. `strict` applies only to `respond`; `handle` never refuses.
 
 Calling strict `respond` directly with `/api/validate.md` and `Accept: text/html` returns `406`. Behind `handle` (or `whoasks/h3`), `handle` rewrites `Accept` to `text/markdown, text/html;q=0.9`, so `respond` returns `200`.
 

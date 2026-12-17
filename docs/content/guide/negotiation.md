@@ -8,7 +8,7 @@ navigation:
 icon: i-lucide-scale
 ---
 
-Each request gets one synchronous pick: a form and media type. Core rules read only URL and `Accept`, never `User-Agent`, so matching requests match unless a hook intervenes. Call `site.ask(request, offers?)` for the pick alone (`site.ask(request, ["json", "markdown"])` for a route).
+Each request gets one synchronous pick: a form and a media type. The rules read only the URL and `Accept`, never `User-Agent`. Two requests with the same URL and `Accept` get the same pick unless a [hook](/guide/layers#change-the-pick) changes it. Call `site.ask(request, offers?)` for the pick alone, passing offered form names (`["json", "markdown"]`).
 
 ```ts [ask.ts]
 import { whoasks } from "whoasks";
@@ -20,6 +20,7 @@ const request = new Request("http://localhost:3000/docs/guide.md", {
 console.log(JSON.stringify(site.ask(request), null, 2));
 ```
 
+<!-- prettier-ignore -->
 ```json
 {
   "form": "markdown",
@@ -27,22 +28,24 @@ console.log(JSON.stringify(site.ask(request), null, 2));
   "reason": "twin",
   "acceptable": true,
   "url": "http://localhost:3000/docs/guide",
-  "vary": ["Accept"]
+  "vary": [
+    "Accept"
+  ]
 }
 ```
 
 ## Terms
 
-- Applying range: most specific match in `Accept` — exact type, `type/*`, then `*/*`.
+- Applying range: the most specific match in `Accept`: exact type, `type/*`, then `*/*`.
 - **Named**: an exact range lists the type with `q > 0`.
 - **Permitted**: the applying range has `q > 0`. Missing, empty, or unreadable `Accept` counts as `*/*`; malformed ranges or `q` are dropped.
-- **Offers**: a route's forms in order (`html`, rendered forms, then `markdown` on pages; `renders` keys in `respond`).
+- **Offers**: a route's forms in order: `html`, rendered forms, then `markdown` when converting on pages; in `respond`, the `renders` keys, plus derived `markdown` last when `html` is set without `markdown` and converting.
 
 ## The seven rules
 
 ```mermaid
 flowchart TD
-  A["Request URL and Accept"] --> B{"Twin ext or ?format= matches?"}
+  A["Request URL and Accept"] --> B{"Twin URL or ?format= matches?"}
   B -- Yes --> C["Reduce offers to that form"]
   B -- No --> D{"Any offered type named?"}
   C --> D
@@ -52,13 +55,13 @@ flowchart TD
   F --> G
 ```
 
-1. A twin URL (checked first), or `?format=` naming an offered form, reduces offers to that form (`?format=` serves clients that cannot set headers).
-2. Among offered forms with a named type, highest `q` wins; ties follow `Accept` order, not offer order.
+1. A twin URL (checked first), or `?format=` naming an offered form, reduces the offers to that form (`?format=` serves clients that cannot set headers).
+2. Among offered forms with a named type, the highest `q` wins; ties follow `Accept` order, not offer order.
 3. If no offered form is named, the first offered form with a permitted type wins. Wildcards permit and never prefer.
 4. If nothing offered is permitted, pick the first offer with `acceptable: false`. Pages send HTML; `respond` sends the first offer unless `strict: true` ([Refuse with 406](/guide/api-routes#refuse-with-406)).
-5. Media type sent is the winning named type, else the form's first permitted type, else its first type.
+5. The media type sent is the winning named type, else the form's first permitted type, else its first type.
 6. Layer `ask` hooks run last in order; a change a hook returns is dropped when the request did not allow it ([Layers](/guide/layers#change-the-pick)).
-7. Shaped responses and passing HTML carry `Vary` from `ask.vary` ([Response headers](/reference/api#response-headers)).
+7. Every response whoasks builds, and every HTML response that passes through `handle`, carries `Vary` with the entries of `ask.vary` ([Response headers](/reference/api#response-headers)).
 
 ## Accept examples
 
@@ -80,13 +83,13 @@ For a page offering `html`, then `markdown`:
 
 ## Twins and ?format=
 
-Only `markdown` has a built-in `ext` (`.md`). A suffix-only path (`/docs/.md`) or unoffered twin (`/README.md` on `html`/`json`) is not a twin. Parameter `?format=` matches a form's name or dotless `ext` exactly (`md`, `markdown`, `html`, `json` if offered). Unknown values or `?format=MD` stay in the URL; `ask.url` drops the suffix or `format` and keeps other parameters.
+Only `markdown` has a built-in `ext` (`.md`). A path that is only the suffix (`/docs/.md`) is not a twin, and neither is `/README.md` on a route that offers only `html` and `json`. For `?format=`, pass an offered form's name or its `ext` without the dot, matched exactly: `md`, `markdown`, `html`, or `json`. Unknown values or `?format=MD` stay in the URL; `ask.url` drops the suffix or `format` and keeps other parameters.
 
-Overrides still check `Accept`. Requesting `/docs/guide.md` with `Accept: text/html` picks `markdown` (`text/markdown`, `reason: "twin"`, `acceptable: false`). Middleware `handle` answers Markdown anyway. See [Refuse with 406](/guide/api-routes#refuse-with-406) for strict `respond` and [`Ask`](/reference/api#ask) for `reason` values.
+A twin or `?format=` still checks `Accept`. Requesting `/docs/guide.md` with `Accept: text/html` picks `markdown` (`text/markdown`, `reason: "twin"`, `acceptable: false`). `handle` still answers with Markdown. See [Refuse with 406](/guide/api-routes#refuse-with-406) for strict `respond` and [`Ask`](/reference/api#ask) for `reason` values.
 
 ## What real clients get
 
-Rows come from `test/conformance.test.ts` on `site.handle` and h3 ("Page" is `/docs/guide`; "API" calls `respond` with `json`, `markdown`). Sources live in `test/clients.ts`.
+Rows come from `test/conformance.test.ts` on `site.handle` and h3 ("Page" is `/docs/guide`; "API" calls `respond` with `json` and `markdown`).
 
 | Client      | Source     | `Accept`                                                                                                     | Page                    | Twin / `?format=md`     | API                       |
 | ----------- | ---------- | ------------------------------------------------------------------------------------------------------------ | ----------------------- | ----------------------- | ------------------------- |
