@@ -1,11 +1,13 @@
 ---
-title: API reference
-description: Every export of whoasks, whoasks/core and whoasks/h3, with signatures, the seven types, the built-in forms, response headers and errors.
+title: API
+description: Look up all four whoasks import paths, functions, site methods, layer and form types, merge rules, response headers, and thrown errors.
 navigation:
   order: 1
   title: API
 icon: i-lucide-code
 ---
+
+whoasks reads no config file and no environment variable.
 
 ```ts
 import { whoasks, mdream } from "whoasks";
@@ -14,12 +16,14 @@ import { middleware } from "whoasks/h3";
 import { prefersType } from "whoasks/preference";
 ```
 
-| Import               | Holds                                                                                     |
-| -------------------- | ----------------------------------------------------------------------------------------- |
-| `whoasks`            | `whoasks` with mdream as its converter, `mdream`, and the seven types                     |
-| `whoasks/core`       | `whoasks` with no converter, and the seven types. It has no imports and stays under 10 kB |
-| `whoasks/h3`         | `middleware`                                                                              |
-| `whoasks/preference` | `prefersType`. It has no imports and stays under 2 kB                                     |
+| Import               | Exports                      | Notes                                                 |
+| -------------------- | ---------------------------- | ----------------------------------------------------- |
+| `whoasks`            | `whoasks`, `mdream`, 7 types | Default `{ convert: mdream() }` first layer           |
+| `whoasks/core`       | `whoasks`, 7 types           | No converter, no imports, `dist/core.mjs` under 10 kB |
+| `whoasks/h3`         | `middleware`                 | Optional peer `h3` `^2.0.8`                           |
+| `whoasks/preference` | `prefersType`                | No imports, `dist/preference.mjs` under 2 kB          |
+
+Types exported from `whoasks` and `whoasks/core`: `Ask`, `Convert`, `Form`, `Layer`, `Render`, `RenderContext`, `WhoAsks`.
 
 ## Functions
 
@@ -29,8 +33,7 @@ import { prefersType } from "whoasks/preference";
 function whoasks(...layers: Layer[]): WhoAsks;
 ```
 
-- From `whoasks`: `{ convert: mdream() }` is the first layer. From `whoasks/core`: no converter until a layer sets one.
-- Merge order: later `forms` replace earlier ones, renderers and hooks run in layer order, and the last `convert` and the last `strict` win. See [How layers merge](/guide/layers#how-layers-merge).
+Merges `layers` into a site (`{ convert: mdream() }` sits first in `"whoasks"`, none in `"whoasks/core"`). See [Layer](#layer).
 
 ### mdream(options?)
 
@@ -38,21 +41,7 @@ function whoasks(...layers: Layer[]): WhoAsks;
 function mdream(options?: Partial<MdreamOptions>): Convert;
 ```
 
-- Exported from `whoasks` only.
-- Calls mdream's `htmlToMarkdown(html, { minimal: true, origin: url.origin, ...options })`. Your options override the two defaults. `MdreamOptions` is mdream's own type.
-
-### prefersType(accept, preferred, fallback)
-
-```ts
-function prefersType(accept: string | null, preferred: string, fallback: string): boolean;
-```
-
-- From `whoasks/preference`. Compares two types you send as UTF-8, in lowercase, such as `text/markdown` and `text/html`. It does not need a `whoasks()` site.
-- True when `accept` gives `preferred` a higher q than `fallback`. On equal q, a type named exactly beats a range such as `text/*`, and else the type listed first wins.
-- When `accept` does not name `preferred`, a range gives it only when `fallback` is refused: `text/*` and `*/*` alone return false.
-- A q that is not a number counts as 1, and q is clamped to 0 to 1. A range with a parameter other than `charset=utf-8` applies to neither type. The parameters after `q` are ignored.
-- Like ViteHub Content, `prefersType` treats commas and semicolons as separators even inside quoted parameter values. A comma inside a quoted value can make part of that value count as a separate media range.
-- It is not the rule set in [Negotiation](/guide/negotiation): `whoasks()` drops a range with a malformed q and ignores parameters, and keeps doing so.
+From `"whoasks"` only. Calls `htmlToMarkdown(html, { minimal: true, origin: url.origin, ...options })` (`MdreamOptions` is mdream's type). See [Converter](/guide/converter).
 
 ### middleware(site)
 
@@ -60,8 +49,27 @@ function prefersType(accept: string | null, preferred: string, fallback: string)
 function middleware(site: WhoAsks): Middleware;
 ```
 
-- From `whoasks/h3`. `Middleware` is h3's type. Needs h3 2.0.8 or later.
-- Use: `new H3().use(middleware(site))`.
+From `"whoasks/h3"` (`Middleware` is h3's type; needs h3 `^2.0.8`). Use with `new H3().use(middleware(site))` ([Runtimes](/guide/runtimes)).
+
+### prefersType(accept, preferred, fallback)
+
+```ts
+function prefersType(accept: string | null, preferred: string, fallback: string): boolean;
+```
+
+Returns `true` when `accept` asks for `preferred` before `fallback`. It needs no site. Pass both types in lowercase; they are types you send as UTF-8. `null` or `""` returns `false`. The higher `q` wins; on a tie an exact type beats a range, then the type listed first wins. When `accept` does not name `preferred`, a range gives it only if `fallback` has `q=0` or no range covers it. Alone, `*/*` returns `false`. A `q` that is not a number counts as `1`. A range with a parameter other than `charset=utf-8` applies to neither type. Parameters after `q` are ignored, and a comma or semicolon inside quotes still splits the header. Instead, `whoasks()` drops a range with a malformed `q` and ignores parameters other than `q` ([Negotiation](/guide/negotiation)).
+
+```text
+prefersType("application/*", "application/json", "text/html") -> true
+prefersType("text/*", "application/json", "text/html") -> false
+prefersType("*/*", "application/json", "text/html") -> false
+prefersType("application/json, text/html", "application/json", "text/html") -> true
+prefersType("text/html, application/json;q=0.5", "application/json", "text/html") -> false
+prefersType("text/html;q=0.5, application/json;q=0.9", "application/json", "text/html") -> true
+prefersType("text/html;q=0, */*", "text/markdown", "text/html") -> true
+prefersType("text/markdown;q=0.5, */*", "text/markdown", "text/html") -> false
+prefersType(null, "text/markdown", "text/html") -> false
+```
 
 ## WhoAsks
 
@@ -81,41 +89,65 @@ interface WhoAsks {
 }
 ```
 
-### forms
+| Member                             | Behavior                                                                                                                                                                                        |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `forms`                            | Merged `html`, `markdown`, `json`, and layer forms                                                                                                                                              |
+| `ask(request, offers?)`            | Synchronous; `offers` lists form names, default first (defaults to page offers: `html`, rendered forms, `markdown` if converting). See [Negotiation](/guide/negotiation)                        |
+| `respond(request, renders, init?)` | Keys are offers (first is default); derives `markdown` last from `html` when converting; `406` when `strict: true` and the request permits nothing offered. See [API routes](/guide/api-routes) |
+| `handle(request, next)`            | Rewrites to canonical URL only for non-HTML picks (`?format=html` reaches `next` unchanged); non-GET/HEAD untouched; never `406`. See [Pages](/guide/pages)                                     |
 
-The merged forms: `html`, `markdown`, `json`, plus what layers added.
+| `renders` value          | Sent as                                                  |
+| ------------------------ | -------------------------------------------------------- |
+| `string`                 | Body with picked `Content-Type`                          |
+| `Response`               | Kept as is (`init` ignored), plus `Vary`                 |
+| Anything else            | `JSON.stringify(value)` with picked `Content-Type`       |
+| Function (sync or async) | Called only when picked; return value follows rows above |
 
-### ask(request, offers?)
+## Layer
 
-- Synchronous. Reads the URL and the `Accept` header, then runs the hooks.
-- `offers` lists form names, default first. Without it: `html`, then each form that has a renderer, then `markdown` when a converter is set.
-- Throws `whoasks: no form named "<name>"` for an offer that is not a form.
-- See [Negotiation](/guide/negotiation).
+```ts
+interface Layer {
+  forms?: Record<string, Form>;
+  render?: Record<string, Render>;
+  ask?(ask: Ask, request: Request): Partial<Pick<Ask, "form" | "type" | "vary">> | void;
+  convert?: Convert | false;
+  strict?: boolean;
+}
+```
 
-### respond(request, renders, init?)
+| Slot      | Default           | Merge rule                                        | Meaning                    |
+| --------- | ----------------- | ------------------------------------------------- | -------------------------- |
+| `forms`   | Built-ins         | Later replaces same name                          | Add or replace forms       |
+| `render`  | None              | Appended per form; first non-nullish wins         | Produce form in `handle`   |
+| `ask`     | None              | All run in layer order; each sees earlier changes | Adjust pick or log         |
+| `convert` | `mdream()` / none | Last defined wins (`undefined` ignored)           | HTML to Markdown converter |
+| `strict`  | `false`           | Last defined wins (`undefined` ignored)           | Enable `406` in `respond`  |
 
-- The keys of `renders` are the offers, and the first is the default.
-- A value is a string, a `Response`, anything `JSON.stringify` takes, or a function returning one of those.
-- With `html` and no `markdown`, and a converter set, it also offers `markdown` made from the HTML.
-- With `strict`, answers 406 when nothing offered is acceptable.
-- Throws `whoasks: no form named "<name>"` for a key that is not a form.
-- See [API routes](/guide/api-routes).
+A change a hook returns is dropped when the request did not allow it ([Layers](/guide/layers)):
 
-### handle(request, next)
+| Hook return  | Kept when                                                               |
+| ------------ | ----------------------------------------------------------------------- |
+| `form`       | Offered and permitted (twins and `?format=` offer only the forced form) |
+| `type`       | Listed in form's `types` and permitted                                  |
+| `form` alone | Type chosen by rule 5                                                   |
+| `vary`       | Always appended, even if `form` or `type` is dropped                    |
 
-- `next` is the app. It gets the request it should answer: the original one, or the canonical URL for a twin or `?format=`.
-- Passes any method but GET and HEAD to `next` untouched.
-- Never answers 406.
-- See [Pages](/guide/pages).
+## Form
 
-## Response headers
+A form is a shape an answer can take: a name (its key in `forms`), its media types, and an optional `ext`.
 
-| Header                                       | Set by whoasks                                                                                           |
-| -------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `Content-Type`                               | The picked type. `; charset=utf-8` is added to `text/*` types. Not changed on a `Response` you return    |
-| `Vary`                                       | Each entry of `ask.vary`, once. Existing values are kept                                                 |
-| `Content-Length`, `Content-Encoding`, `ETag` | Removed from a page that was converted                                                                   |
-| Status                                       | Kept from the app's page, from `init`, or from a `Response` you return. 406 only from a strict `respond` |
+```ts
+interface Form {
+  types: readonly string[];
+  ext?: string;
+}
+```
+
+| Built-in form | `types`                                          | `ext` |
+| ------------- | ------------------------------------------------ | ----- |
+| `html`        | `text/html`                                      | none  |
+| `markdown`    | `text/markdown`, `text/x-markdown`, `text/plain` | `.md` |
+| `json`        | `application/json`                               | none  |
 
 ## Ask
 
@@ -130,58 +162,22 @@ interface Ask {
 }
 ```
 
-| Field        | Meaning                                                             |
-| ------------ | ------------------------------------------------------------------- |
-| `form`       | Name of the picked form                                             |
-| `type`       | Media type to send, without parameters                              |
-| `reason`     | What decided. See [Read the pick](/guide/negotiation#read-the-pick) |
-| `acceptable` | False when the request allowed none of the offered types            |
-| `url`        | The request URL without the twin suffix and without `?format=`      |
-| `vary`       | Request headers the pick depended on. Starts as `["Accept"]`        |
+| Field        | Meaning                                          |
+| ------------ | ------------------------------------------------ |
+| `form`       | Picked form name                                 |
+| `type`       | Media type without parameters                    |
+| `reason`     | Decision source (table below)                    |
+| `acceptable` | `false` when nothing offered was permitted       |
+| `url`        | URL without twin `ext` or `format`               |
+| `vary`       | Headers pick depended on; starts as `["Accept"]` |
 
-## Form
-
-```ts
-interface Form {
-  types: readonly string[];
-  ext?: string;
-}
-```
-
-| Field   | Meaning                                                                                  |
-| ------- | ---------------------------------------------------------------------------------------- |
-| `types` | Media types that name this form in `Accept`. A wildcard or a URL override gets the first |
-| `ext`   | Suffix of the twin URL, such as `.md`. Without the dot it is also a `?format=` value     |
-
-Built-in forms:
-
-| Form       | Media types                                      | `ext` |
-| ---------- | ------------------------------------------------ | ----- |
-| `html`     | `text/html`                                      | none  |
-| `markdown` | `text/markdown`, `text/x-markdown`, `text/plain` | `.md` |
-| `json`     | `application/json`                               | none  |
-
-## Layer
-
-```ts
-interface Layer {
-  forms?: Record<string, Form>;
-  render?: Record<string, Render>;
-  ask?(ask: Ask, request: Request): Partial<Pick<Ask, "form" | "type" | "vary">> | void;
-  convert?: Convert | false;
-  strict?: boolean;
-}
-```
-
-| Field     | Meaning                                                           | Default                                             |
-| --------- | ----------------------------------------------------------------- | --------------------------------------------------- |
-| `forms`   | Add a form, or replace a built-in one by name                     | The three built-in forms                            |
-| `render`  | Produce a form for a URL in `handle`. Keyed by form name          | None                                                |
-| `ask`     | Change the pick. A change the request did not allow is dropped    | None                                                |
-| `convert` | The HTML to Markdown converter, or `false` for none               | `mdream()` from `whoasks`, none from `whoasks/core` |
-| `strict`  | In `respond`, answer 406 when the request allowed nothing offered | `false`                                             |
-
-See [Layers](/guide/layers).
+| `reason`  | When                                              |
+| --------- | ------------------------------------------------- |
+| `twin`    | Path ended with offered form's `ext`              |
+| `query`   | `?format=` named an offered form                  |
+| `accept`  | `Accept` named picked type or refused first offer |
+| `default` | First offer picked unnamed, or nothing acceptable |
+| `layer`   | A hook changed `form` or `type`                   |
 
 ## Render and RenderContext
 
@@ -197,8 +193,11 @@ interface RenderContext {
 }
 ```
 
-- Returns the body for a form, or nothing to let the next renderer try.
-- `next()` is the app's own response for `ask.url`. The app runs once, and each call returns a fresh copy.
+| Field     | Meaning                                                |
+| --------- | ------------------------------------------------------ |
+| `request` | Original request as arrived (twin URL included)        |
+| `ask`     | Pick (`ask.url` canonical, `ask.type` media type)      |
+| `next()`  | App response for `ask.url`; runs once, clones per call |
 
 ## Convert
 
@@ -206,8 +205,17 @@ interface RenderContext {
 type Convert = (html: string, ctx: { request: Request; url: URL }) => string | Promise<string>;
 ```
 
-- `url` is the canonical URL, `request` the request as it arrived.
+The `url` is canonical and `request` is the original request ([Converter](/guide/converter)).
 
-## Exported types
+## Response headers
 
-`Ask`, `Convert`, `Form`, `Layer`, `Render`, `RenderContext` and `WhoAsks` are exported from `whoasks` and from `whoasks/core`.
+| Header                                       | Behavior                                                                                               |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `Content-Type`                               | Picked type (`; charset=utf-8` for `text/*`, not `application/json`); untouched on returned `Response` |
+| `Vary`                                       | Appends each `ask.vary` entry once (case-insensitive); preserves existing `Vary`                       |
+| `Content-Length`, `Content-Encoding`, `ETag` | Removed on converted HTML                                                                              |
+| Status                                       | Kept from app, `init`, or returned `Response`; `406` only from strict `respond`                        |
+
+## Errors
+
+The only error whoasks throws is `whoasks: no form named "<name>"` (or `""` for empty `renders`). Calling `ask` throws synchronously; `respond` rejects its promise.

@@ -1,137 +1,125 @@
 ---
 title: Pages and Markdown twins
-description: handle wraps a whole app. HTML pages become Markdown for agents, and real .md files, assets and JSON routes pass through as they are.
+description: Understand how site.handle processes pages, twin URLs, ?format=, HEAD, real .md files, error pages, non-HTML assets, and caching headers.
 navigation:
-  order: 3
+  order: 7
   title: Pages
+  group: Concepts
 icon: i-lucide-file-text
 ---
 
-`handle(request, next)` goes in front of a whole app, where `next` is the app. People get the page as before. A request that picks Markdown gets the same page converted. See [Installation](/guide/installation) for how to wire `handle` into your app.
+Wrapping an app with `site.handle(request, next)` serves HTML pages as Markdown for `Accept: text/markdown`, `?format=md`, and twin URLs (a page path plus a form's `ext`, such as `/docs/guide.md` for `/docs/guide`). `handle` can answer a page in these forms, in this order: `html`, each [form a layer renders](/guide/layers#render-a-form-from-your-own-source), then `markdown` when a converter is set. This list is the page offers. Requests that allow nothing offered still get HTML, because `handle` never answers `406`.
 
-## What happens to each request
+## What handle does with each request
 
-| Request                                                              | What `handle` does                                               | Answer                                          |
-| -------------------------------------------------------------------- | ---------------------------------------------------------------- | ----------------------------------------------- |
-| Any method but GET or HEAD                                           | Calls `next` with the request and returns its response untouched | The app's                                       |
-| Picks HTML, such as a browser or plain `curl`                        | Calls `next` with the request                                    | The app's page, plus `Vary: Accept`             |
-| `Accept: text/markdown`                                              | Calls `next` with the same request, then converts the HTML       | Markdown, same status                           |
-| `/docs/guide.md` or `?format=md`                                     | Calls `next` with the canonical URL, then converts the HTML      | Markdown, same status                           |
-| The app answers 2xx already in the picked form                       | Passes it                                                        | The app's, plus `Vary`                          |
-| The app answers something that is not HTML, such as an image or JSON | Passes it                                                        | The app's, untouched                            |
-| The app's page is a 404 or a 500 and the request picked Markdown     | Converts it                                                      | The error page as Markdown, with its 404 or 500 |
+The canonical URL is the request URL without the twin suffix or `format`. A response counts as HTML only when its `Content-Type` media type is exactly `text/html` (ignoring parameters).
 
-`handle` offers `html` first, then `markdown` when a converter is set. A layer with a renderer adds its form to the offers. See [Render a form from your own source](/guide/layers#render-a-form-from-your-own-source).
+| Request or response                                         | What `handle` does                                                                                                                           | Answer                           |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| Method other than GET or HEAD                               | Calls `next` with original request                                                                                                           | App response, untouched          |
+| HEAD                                                        | Applies GET rules                                                                                                                            | Same headers as GET              |
+| Picks `html` (including `?format=html`)                     | Calls `next` with original request                                                                                                           | HTML plus `Vary`                 |
+| `Accept: text/markdown` on a page                           | Calls `next` with original request, converts HTML                                                                                            | Markdown, same status            |
+| `.md` twin or `?format=md`                                  | Calls `next` with canonical URL and rewritten `Accept`, converts HTML (2xx only for twins)                                                   | Markdown, same status            |
+| Twin of a real `.md` file, a missing page or an error page  | The canonical URL answers neither 2xx HTML nor a 2xx response in the picked form, so `handle` calls `next` again with the original `.md` URL | Second response (`Vary` if HTML) |
+| Error HTML (404/500) via `Accept` or `?format=md`           | Converts HTML                                                                                                                                | Markdown, same status            |
+| 2xx response whose type is one of the picked form's `types` | Passes response                                                                                                                              | Copy with `Vary` appended        |
+| Other non-HTML response (image, JSON)                       | Passes response                                                                                                                              | Same `Response`, untouched       |
 
-`handle` never answers 406. `Accept: application/json` on a page gets the HTML.
+### Captured responses
 
-## Twins and ?format=
+These captures come from an app behind `handle` on `http://localhost:3000` that serves `/docs/guide`, `/logo.svg` and `/notes.md` and answers 404 elsewhere. `Accept: application/json` on a page gets HTML.
 
-A twin is the URL of a page plus a form's `ext`. `/docs/guide.md` is the twin of `/docs/guide`. `/index.md` is the twin of `/`, and `/docs/index.md` is the twin of `/docs/`.
-
-The rest of the query string stays. `/docs/guide.md?x=1` asks the app for `/docs/guide?x=1`.
-
-Your app never sees the twin URL. It gets the canonical URL with `Accept: text/markdown, text/html;q=0.9`. The picked type comes first so that a route calling [`respond`](/guide/api-routes) answers in it. HTML comes second so that a page route still answers.
-
-`?format=` takes a form's name or its `ext` without the dot. On a page, that is `md`, `markdown`, or `html`. The match is exact, so `?format=MD` is not a format. A value that names no offered form is left in the URL for your app, so `?format=json` reaches a page route unchanged.
-
-## Real .md files and assets
-
-A request for `/README.md` first asks the app for `/README`. When that is not a 2xx HTML page, `handle` sends the original request to the app, so the file is served as it is.
-
-As a result, the app runs twice for a real `.md` file and once for everything else.
-
-A response that is not HTML passes untouched, whatever the request picked. An image asked for with `Accept: text/markdown, text/html, */*` comes back as the same `Response` object.
-
-## What the converter keeps
-
-The converted response keeps the app's status and headers, except `content-length`, `content-encoding`, and `etag`, which described the HTML bytes.
-
-`Content-Type` becomes the picked type, `text/markdown; charset=utf-8` in most cases, and `Vary` gets `Accept`.
-
-`import { whoasks } from "whoasks"` sets [mdream](https://github.com/harlan-zw/mdream) as the converter. It calls `htmlToMarkdown(html, { minimal: true, origin: url.origin, ...options })`.
-
-With those defaults, links become absolute, the page's `<nav>` and `<footer>` are dropped, tracking parameters such as `utm_source` are removed from links, and `<title>` and the meta description become front matter.
-
-For an HTML page requested at `https://docs.example.com/guide`:
-
-```html
-<head>
-  <title>Getting started</title>
-  <meta name="description" content="Install the package and answer your first request." />
-</head>
-<body>
-  <nav><a href="/">Home</a> <a href="/docs">Docs</a></nav>
-  <main>
-    <h1>Getting started</h1>
-    <p>Install <code>whoasks</code> and read <a href="/docs/api">the API reference</a>.</p>
-  </main>
-  <footer><p>Copyright 2026 Example</p></footer>
-</body>
+```sh
+curl -i -H 'Accept: application/json' http://localhost:3000/docs/guide
 ```
 
-The converter outputs:
+```text
+HTTP 200
+content-type: text/html; charset=utf-8
+vary: Accept
 
-```md
----
-title: "Getting started"
-meta:
-  description: "Install the package and answer your first request."
----
-
-# Getting started
-
-Install `whoasks` and read [the API reference](https://docs.example.com/docs/api).
+<main><h1>Guide</h1><p>Hello</p></main>
 ```
 
-## Change the converter
+A 404 page converts for `Accept: text/markdown`. Its twin `/missing.md` falls back to the app's answer for `/missing.md`.
 
-```ts [site.ts]
-import { whoasks, mdream, type Convert } from "whoasks";
-
-// Change mdream's options.
-whoasks({ convert: mdream({ frontmatter: false }) });
-
-// Use your own. `toMarkdown` stands for your function.
-const convert: Convert = (html, { url }) => toMarkdown(html, url.origin);
-whoasks({ convert });
-
-// Turn conversion off.
-whoasks({ convert: false });
+```sh
+curl -i -H 'Accept: text/markdown' http://localhost:3000/missing
 ```
 
-`mdream({ frontmatter: false })` drops the front matter.
+```text
+HTTP 404
+content-type: text/markdown; charset=utf-8
+vary: Accept
 
-A converter gets the HTML and `{ request, url }`, where `url` is the canonical URL. It returns a string or a promise of one.
-
-With `convert: false`, `handle` no longer offers Markdown. `/docs/guide.md` then gets the HTML page.
-
-The last layer that sets `convert` wins, so your layer replaces the mdream default.
-
-## Without mdream
-
-```ts [site.ts]
-import { whoasks } from "whoasks/core";
-
-const source = new Map([["/docs/guide", "# Guide\n"]]);
-
-const site = whoasks({
-  render: { markdown: ({ ask }) => source.get(ask.url.pathname) },
-});
+# Not found
 ```
 
-`whoasks/core` has no imports and no converter.
+```sh
+curl -i http://localhost:3000/missing.md
+```
 
-With no converter and no renderer, `handle` offers only HTML, so `Accept: text/markdown` gets the HTML page.
+```text
+HTTP 404
+content-type: text/html; charset=utf-8
+vary: Accept
 
-With the renderer above, `/docs/guide.md` gets `# Guide`. A page the renderer does not know gets the HTML page, because nothing can make its Markdown.
+<main><h1>Not found</h1></main>
+```
 
-To add mdream back, pass `{ convert: mdream() }` with `mdream` imported from `whoasks`.
+Non-HTML assets pass through untouched with no `Vary`.
 
-## Pages that already have Markdown
+```sh
+curl -i -H 'Accept: text/markdown' http://localhost:3000/logo.svg
+```
 
-A page written in Markdown does not need conversion. A renderer returns the source, and the converter handles the pages it does not know. See [Render a form from your own source](/guide/layers#render-a-form-from-your-own-source).
+```text
+HTTP 200
+content-type: image/svg+xml
 
-## Caching
+<svg/>
+```
 
-Every HTML page that passes through `handle` and every converted page carries `Vary: Accept`, so a cache keeps the HTML and the Markdown apart. An existing `Vary` header is kept, and `Accept` is not added twice. See [Vary](/guide/negotiation#vary).
+## What your app receives
+
+Request rewriting happens only when the pick is not `html`. Twins (`/docs/guide.md`, `/index.md` for `/`, `/docs/index.md` for `/docs/`) and non-HTML `?format=` send `next` the canonical URL and other query parameters. The rewritten header is `Accept: <picked type>, text/html;q=0.9`, putting the picked type first for `respond` and HTML second for pages. The line under each command below is the request the app received.
+
+```sh
+curl -i 'http://localhost:3000/docs/guide.md?x=1'
+```
+
+```text
+GET /docs/guide?x=1  accept: text/markdown, text/html;q=0.9
+```
+
+For `?format=html`, `ask.url` drops `format`, while `handle` sends `next` the original request unchanged.
+
+```sh
+curl -i -H 'Accept: text/markdown' 'http://localhost:3000/docs/guide?format=html'
+```
+
+```text
+GET /docs/guide?format=html  accept: text/markdown
+```
+
+If a twin's canonical URL does not return 2xx HTML or a 2xx picked-form response, `handle` retries `next` with the original request. The app runs twice for real `.md` files and missing or error twins. It runs 0 times when a renderer answers without `next()`, and once otherwise.
+
+```sh
+curl -i http://localhost:3000/notes.md
+```
+
+```text
+GET /notes  accept: text/markdown, text/html;q=0.9
+GET /notes.md  accept: */*
+```
+
+## Caching and headers
+
+Converted responses keep the status and headers except `content-length`, `content-encoding`, and `etag`. They set `Content-Type` to the picked type (usually `text/markdown; charset=utf-8`) and add `Vary: Accept`. A response that already has `Vary` keeps it, and a name is not added twice whatever its case: `Vary: Cookie, accept` stays as it is. See [Response headers](/reference/api#response-headers).
+
+## Related
+
+- [Change the HTML to Markdown converter](/guide/converter)
+- [Negotiation](/guide/negotiation)
+- [API](/reference/api#whoasks)

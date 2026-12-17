@@ -1,38 +1,19 @@
 ---
 title: Extend whoasks with layers
-description: A layer is a plain object that adds a form, renders a form from your own source, changes the pick or sets the HTML to Markdown converter.
+description: Write plain layer objects to add a form, render Markdown from your own content source, or adjust the pick with an ask hook.
 navigation:
-  order: 6
+  order: 5
   title: Layers
+  group: Guides
 icon: i-lucide-layers
 ---
 
-A layer is a plain object. `whoasks(...layers)` merges the layers it gets. An integration is a function that returns a layer, and the app passes its result to `whoasks()`. There is no plugin type, no hook registry, and no lifecycle.
+A layer is a plain object passed to `whoasks(...layers)`. Integrations are functions returning a layer, and every slot is optional (`{}` is valid). See [`Layer`](/reference/api#layer) for all five slots and merge rules.
 
-```ts
-import { whoasks, type Layer } from "whoasks";
+## Before you start
 
-const layer: Layer = {}; // every slot is optional
-const site = whoasks(layer);
-```
-
-## The slots
-
-| Slot      | Type                       | Answers                                                        |
-| --------- | -------------------------- | -------------------------------------------------------------- |
-| `forms`   | `Record<string, Form>`     | What can a request ask for                                     |
-| `render`  | `Record<string, Render>`   | Who makes this form for this URL, without asking the converter |
-| `ask`     | `(ask, request) => change` | Should the pick change, within what the request allowed        |
-| `convert` | `Convert \| false`         | How HTML becomes Markdown                                      |
-| `strict`  | `boolean`                  | Should `respond` answer 406                                    |
-
-## How layers merge
-
-- `forms`: a later layer replaces a form with the same name, built-in forms included.
-- `render`: each form keeps its renderers in layer order. The first one that returns a body wins.
-- `ask`: every hook runs, in layer order. Each sees the pick as the hooks before it left it.
-- `convert` and `strict`: the last layer that sets one wins.
-- `whoasks` from `"whoasks"` puts `{ convert: mdream() }` before your layers, so your `convert` replaces it. `whoasks` from `"whoasks/core"` starts with nothing.
+- Install `whoasks` ([Quick start](/guide/installation)).
+- A server that runs the code below on `http://localhost:3000` ([Runtimes](/guide/runtimes)). Replace the address with yours.
 
 ## Add a form
 
@@ -53,34 +34,84 @@ export function route(request: Request): Promise<Response> {
 }
 ```
 
-The key in `forms` is the form's name. `types` are the media types that name it in `Accept`. A wildcard or a URL override sends the first one.
+Each key in `forms` is the form name. `types` lists the media types that name the form in `Accept`. If none is named, the first permitted one is sent. An optional `ext` adds a twin suffix and a dotless `?format=` value. Pass a string or `Response` for YAML; other values go through `JSON.stringify`.
 
-`ext` is optional. It makes a twin URL, and without its dot it is also a `?format=` value.
+Both `Accept: application/yaml` and `?format=yaml` return this:
 
-On the route above, `Accept: application/yaml` and `?format=yaml` get `application/yaml`. `Accept: */*` gets JSON, the first key.
+```sh
+curl -i -H 'Accept: application/yaml' http://localhost:3000/data
+```
 
-whoasks does not serialize YAML. The value you give for `yaml` is a string. A form with a renderer is also offered on pages behind `handle`, as shown in the next section.
+```text
+HTTP 200
+content-type: application/yaml
+vary: Accept
 
-You can also add a form for error responses:
+n: 1
 
-```ts
+```
+
+```sh
+curl -i http://localhost:3000/data
+```
+
+```text
+HTTP 200
+content-type: application/json
+vary: Accept
+
+{"n":1}
+```
+
+Behind `handle`, twins and `?format=` resolve only for page offers (`html`, rendered forms, and `markdown` when converting). Without a renderer, `/data.yaml` reaches the app as `/data.yaml`, while `?format=yaml` reaches `respond`.
+
+For error responses, add a `problem` form whose object goes through `JSON.stringify`.
+
+```ts [problem.ts]
+import { whoasks, type Layer } from "whoasks";
+
 const problem: Layer = {
   forms: { problem: { types: ["application/problem+json"] } },
 };
+const site = whoasks(problem);
+const body = { type: "https://example.com/problems/invalid", title: "Missing title", status: 422 };
 
-// In a route of whoasks(problem):
-return site.respond(
-  request,
-  { problem: body, markdown: () => `failed validate. ${body.title}` },
-  { status: 422 },
-);
+export function route(request: Request): Promise<Response> {
+  return site.respond(
+    request,
+    { problem: body, markdown: () => `failed validate. ${body.title}` },
+    { status: 422 },
+  );
+}
 ```
 
-The object under `problem` goes through `JSON.stringify` and is sent as `application/problem+json`.
+```sh
+curl -i http://localhost:3000/api/validate
+```
+
+```text
+HTTP 422
+content-type: application/problem+json
+vary: Accept
+
+{"type":"https://example.com/problems/invalid","title":"Missing title","status":422}
+```
+
+```sh
+curl -i -H 'Accept: text/markdown' http://localhost:3000/api/validate
+```
+
+```text
+HTTP 422
+content-type: text/markdown; charset=utf-8
+vary: Accept
+
+failed validate. Missing title
+```
 
 ## Render a form from your own source
 
-A content source knows the Markdown a page was written in. A renderer returns it, so that page is not converted from HTML.
+A renderer returns source Markdown before conversion runs. Here `find` stands for your content source's own lookup.
 
 ```ts [content-layer.ts]
 import { whoasks, type Layer, type WhoAsks } from "whoasks";
@@ -101,27 +132,32 @@ export function createSite(find: Find): WhoAsks {
 }
 ```
 
-`find` stands for the source's own lookup. It is not a real ViteHub Content function. The layer lives in the content package, not in whoasks.
+When `find` knows `/docs/guide`, `site.handle` answers `Accept: text/markdown` and calls the app 0 times.
 
-Pages that `find` knows answer with their source Markdown. Every other page is still converted with mdream.
+```sh
+curl -i -H 'Accept: text/markdown' http://localhost:3000/docs/guide
+```
 
-A renderer runs in `handle` only, for GET and HEAD, when the request picked its form. It receives `{ request, ask, next }`:
+```text
+HTTP 200
+content-type: text/markdown; charset=utf-8
+vary: Accept
 
-| Field     | What it is                                                                                                                 |
-| --------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `request` | The request as it arrived, twin URL included                                                                               |
-| `ask`     | The pick. `ask.url` is the canonical URL, `ask.type` the media type to send                                                |
-| `next()`  | The app's own response for `ask.url`. The app runs once however many renderers call it, and each call returns a fresh copy |
+# Guide
 
-A renderer returns a string, a `Response`, or nothing. `null` and `undefined` let the next renderer try, then the converter.
+From the source file.
 
-A string is sent with the picked type and `Vary`. A `Response` is sent as it is, plus `Vary`, so set its `Content-Type` from `ask.type`.
+```
 
-A form that has a renderer is offered on every page, after `html` and in layer order.
+Renderers run only in `handle` for GET and HEAD (never in `respond`, and never under `html`). Rendered forms join the page offers after `html` in layer order. Returning a string sends status `200` with the picked type and `Vary`. Returning `null` or `undefined` tries the next renderer, then the app (and the converter for `markdown`). See [`RenderContext`](/reference/api#render-and-rendercontext).
 
-### Use the app's response
+To check the app's status first, call `next()` and return `undefined` when `!page.ok`.
 
-```ts
+```ts [content-next.ts]
+import type { Layer } from "whoasks";
+
+type Find = (path: string) => Promise<{ markdown: string } | undefined>;
+
 export function contentMarkdown(find: Find): Layer {
   return {
     render: {
@@ -135,27 +171,61 @@ export function contentMarkdown(find: Find): Layer {
 }
 ```
 
-When the app answers 404 for the page, this renderer returns nothing, and the app's 404 page is converted and sent with its 404.
+For `/missing` with `Accept: text/markdown` or `?format=md`, the app runs once and its 404 page is converted.
 
-### Return a Response
+```sh
+curl -i -H 'Accept: text/markdown' http://localhost:3000/missing
+```
 
-```ts
-const cached: Layer = {
-  render: {
-    markdown: async ({ ask }) => {
-      const source = await find(ask.url.pathname);
-      if (!source) return undefined;
-      return new Response(source.markdown, {
-        headers: { "content-type": `${ask.type}; charset=utf-8`, "cache-control": "max-age=300" },
-      });
+```text
+HTTP 404
+content-type: text/markdown; charset=utf-8
+vary: Accept
+
+# Not found
+```
+
+To set headers, return a `Response` with `Content-Type` from `ask.type` (whoasks appends `Vary`).
+
+```ts [cached-layer.ts]
+import type { Layer } from "whoasks";
+
+type Find = (path: string) => Promise<{ markdown: string } | undefined>;
+
+export function cachedMarkdown(find: Find): Layer {
+  return {
+    render: {
+      markdown: async ({ ask }) => {
+        const source = await find(ask.url.pathname);
+        if (!source) return undefined;
+        return new Response(source.markdown, {
+          headers: { "content-type": `${ask.type}; charset=utf-8`, "cache-control": "max-age=300" },
+        });
+      },
     },
-  },
-};
+  };
+}
+```
+
+```sh
+curl -i -H 'Accept: text/markdown' http://localhost:3000/docs/guide
+```
+
+```text
+HTTP 200
+cache-control: max-age=300
+content-type: text/markdown; charset=utf-8
+vary: Accept
+
+# Guide
+
+From the source file.
+
 ```
 
 ## Change the pick
 
-A hook runs after the rules. It gets the pick and the request, and returns the part it wants to change: `form`, `type`, `vary`, or nothing.
+An `ask` hook runs in `handle` and `respond` after the negotiation rules and returns `{ form?, type?, vary? }` or nothing.
 
 ```ts [codex.ts]
 import { whoasks, type Layer } from "whoasks";
@@ -168,101 +238,67 @@ export const codexText: Layer = {
   },
 };
 
-const site = whoasks(codexText);
+export const site = whoasks(codexText);
 ```
 
-With this layer, a `ChatGPT-User` request that picks Markdown gets it as `text/plain; charset=utf-8`, with `Vary: Accept, User-Agent`. `ask.reason` becomes `layer`.
+For `/docs/guide.md` with Codex's headers (`ChatGPT-User`), `site.ask(request)` and `site.handle` return these answers ([What real clients get](/guide/negotiation#what-real-clients-get)).
 
-It names `User-Agent` in `vary` so a cache keeps the two answers apart. See [Codex and twin URLs](/guide/negotiation#codex-and-twin-urls) for why.
+<!-- prettier-ignore -->
+```json
+{
+  "form": "markdown",
+  "type": "text/plain",
+  "reason": "layer",
+  "acceptable": true,
+  "url": "http://localhost:3000/docs/guide",
+  "vary": [
+    "Accept",
+    "User-Agent"
+  ]
+}
+```
 
-| Returned     | Kept when                                                                                                                 |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------- |
-| `form`       | The form is offered and the request permits one of its types. After a twin or `?format=`, only the forced form is offered |
-| `type`       | It is one of the form's types and the request permits it                                                                  |
-| `form` alone | The type is then chosen by rule 5                                                                                         |
-| `vary`       | Always. The entries are appended                                                                                          |
-| Nothing      | The pick stays                                                                                                            |
+```sh
+curl -i \
+  -H 'Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' \
+  -A 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; ChatGPT-User/1.0; +https://openai.com/bot' \
+  http://localhost:3000/docs/guide.md
+```
 
-A change the request did not allow is dropped, so a hook cannot send a type the client refused. With `Accept: text/html, text/markdown;q=0`, a hook that returns `{ form: "markdown" }` changes nothing.
+```text
+HTTP 200
+content-type: text/plain; charset=utf-8
+vary: Accept, User-Agent
 
-A hook that returns the pick it already has leaves `reason` alone. A hook that returns nothing is a place to log:
+# Guide
 
-```ts
-const log: Layer = {
+Hello
+```
+
+A change a hook returns is dropped when the request did not allow it. For example, `{ form: "markdown" }` is dropped for `Accept: text/html, text/markdown;q=0`, and `{ form: "html" }` is dropped on a `.md` twin. Name every header the hook reads in `vary`, as `codexText` names `User-Agent`, so caches keep the answers apart; `vary` entries are appended even when the change is dropped. Returning the current pick leaves `reason` alone, and returning nothing lets you log picks.
+
+```ts [log.ts]
+import type { Layer } from "whoasks";
+
+export const log: Layer = {
   ask(ask, request) {
     console.log(ask.reason, ask.form, new URL(request.url).pathname);
   },
 };
 ```
 
-## Set the converter or strict
+Output for `Accept: text/markdown`, `/docs/guide.md`, `?format=md`, a browser, `*/*`, and `Accept: application/json`:
 
-```ts
-whoasks({ convert: false }); // no HTML to Markdown
-whoasks({ strict: true }); // 406 from respond
+```text
+accept markdown /docs/guide
+twin markdown /docs/guide.md
+query markdown /docs/guide
+accept html /docs/guide
+default html /docs/guide
+default html /docs/guide
 ```
 
-See [Change the converter](/guide/pages#change-the-converter) and [Refuse with 406](/guide/api-routes#refuse-with-406).
+## Next
 
-## Wrap handle
-
-`handle` returns a `Response`, so a wrapper can add to it. `site.ask(request)` tells the wrapper what was picked.
-
-```ts [alternate.ts]
-import { whoasks } from "whoasks";
-
-const site = whoasks();
-
-// Tell people's browsers and crawlers where the Markdown twin is.
-export async function withAlternate(
-  request: Request,
-  app: (request: Request) => Response | Promise<Response>,
-): Promise<Response> {
-  const response = await site.handle(request, app);
-  const ask = site.ask(request);
-  if (ask.form !== "html") return response;
-  const path = ask.url.pathname;
-  const twin = path.endsWith("/") ? `${path}index.md` : `${path}.md`;
-  const copy = new Response(response.body, response);
-  copy.headers.append("link", `<${twin}>; rel="alternate"; type="text/markdown"`);
-  return copy;
-}
-```
-
-`/docs/guide` gets `Link: </docs/guide.md>; rel="alternate"; type="text/markdown"`, and `/` gets `</index.md>`.
-
-A request that picked Markdown gets no `Link` header.
-
-This wrapper adds the header to every response of a request that picked HTML, images included. Check the response's `Content-Type` if you want pages only.
-
-## Build files from twins
-
-A generator for `llms.txt` or a full-text file walks its own list of pages and asks `handle` for each twin.
-
-```ts [build-llms.ts]
-const origin = "https://example.com";
-const pages = ["/docs/guide", "/docs/api"]; // your own page list
-const parts: string[] = [];
-for (const path of pages) {
-  const response = await site.handle(new Request(origin + path + ".md"), app);
-  parts.push(await response.text());
-}
-const full = parts.join("\n\n");
-```
-
-`site` is your site and `app` is the function you pass to `handle` as `next`.
-
-whoasks has no page list and writes no file. Serving the result is a normal route in your app.
-
-## Not included
-
-| Left out                                               | How to build it                                                                                                                       |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Adapters for Hono, Next, SvelteKit, Astro, Node `http` | Each is `site.handle(request, next)` with that framework's request and next. [Installation](/guide/installation) has Hono and Workers |
-| A Nuxt module                                          | A Nitro middleware from `whoasks/h3`, plus a `render.markdown` layer from the content module                                          |
-| An agent text format, a size budget                    | A `markdown` value passed to `respond`                                                                                                |
-| `llms.txt`, `sitemap.md`                               | A generator, as in the section above                                                                                                  |
-| A User-Agent registry                                  | A hook, as in [Change the pick](#change-the-pick). It sets `Vary: User-Agent` itself                                                  |
-| `problem+json` errors                                  | A `status` in `respond`'s `init`, or a `problem` form, as in [Add a form](#add-a-form)                                                |
-| `Link: rel="alternate"` headers                        | A wrapper, as in [Wrap handle](#wrap-handle)                                                                                          |
-| Web Bot Auth, Markdown lint, a CLI, redirects          | Not planned                                                                                                                           |
+- [Build what whoasks leaves out](/guide/recipes), `Link` headers and full-text generation.
+- [API](/reference/api#layer), every `Layer` slot and merge rule.
