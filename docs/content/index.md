@@ -1,6 +1,6 @@
 ---
 title: whoasks
-description: Answers each request in the form its reader can use. HTML for people, Markdown for agents, JSON for programs.
+description: Answer each request with HTML for people, Markdown for agents, or JSON for programs from Accept, a .md twin, or ?format=.
 layout: home
 seo:
   title: whoasks · The form each reader can use
@@ -10,7 +10,7 @@ seo:
 
 # One URL, the form each reader can use
 
-whoasks looks at each request and answers with HTML, Markdown or JSON. People keep their pages, agents get Markdown, and programs get JSON from the same route.
+whoasks reads each request and answers with HTML for people, Markdown for agents, or JSON for programs from the same URL.
 
 #people
 
@@ -38,7 +38,7 @@ Hello
 
 ## The route behind those answers
 
-This route gives the three answers above.
+This route returns all three answers above.
 
 ```ts [route.ts]
 import { whoasks } from "whoasks";
@@ -54,36 +54,29 @@ export function route(request: Request): Promise<Response> {
 }
 ```
 
-The keys are the forms the route offers. The first key is the default, so a request that states no preference (`curl` sends `Accept: */*`) gets HTML.
+The first key is the default, so plain `curl` (`Accept: */*`) gets HTML. With no `markdown` key, whoasks converts HTML with mdream.
 
-There is no `markdown` key. whoasks makes the Markdown from the HTML with mdream. Read [API routes](/guide/api-routes) to write routes with `respond`.
+::card-group
 
-## A whole site at once
+:::card{title="Whole site with handle" icon="i-lucide-file-text" to="/guide/pages"}
+You have HTML pages and want Markdown at the same URLs.
+:::
 
-`site.handle(request, next)` goes in front of an app. Every HTML page then also answers as Markdown, at the same URL with `Accept: text/markdown`, at the twin URL `/docs/guide.md`, and at `/docs/guide?format=md`.
+:::card{title="API routes with respond" icon="i-lucide-braces" to="/guide/api-routes"}
+You have a data route that answers in several forms.
+:::
 
-A browser and a plain `curl` still get HTML.
+:::card{title="Custom setups with layers" icon="i-lucide-layers" to="/guide/layers"}
+You want another form, source Markdown, or a pick hook.
+:::
 
-```ts [app.ts]
-import { H3 } from "h3";
-import { whoasks } from "whoasks";
-import { middleware } from "whoasks/h3";
+:::card{title="Negotiation rules" icon="i-lucide-scale" to="/guide/negotiation"}
+You want to see what `Accept`, twins, and real clients get.
+:::
 
-const site = whoasks();
+::
 
-export const app: H3 = new H3().use(middleware(site));
-```
+## Use something else when
 
-See [Installation](/guide/installation) for h3, Nitro, Hono and Cloudflare Workers, then [Pages](/guide/pages).
-
-## The request decides
-
-whoasks reads three things in this order: a twin URL, `?format=`, then the `Accept` header. It does not read the `User-Agent` header, though a layer can.
-
-Read [Negotiation](/guide/negotiation) for the rules and for what Claude Code, Cursor, Codex and `curl` get.
-
-## Made to be built on
-
-A layer is a plain object passed to `whoasks()`. It adds a form such as YAML, answers with the Markdown a page was written in, changes the pick, or swaps the converter.
-
-Read [Layers](/guide/layers) to write your own layers.
+- You want a framework plugin that discovers routes and generates `llms.txt` for you.
+- You want built-in `User-Agent` routing, bot auth, or redirects instead of `Accept` negotiation.

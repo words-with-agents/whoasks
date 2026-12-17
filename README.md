@@ -13,7 +13,7 @@
 
 whoasks picks the form of each answer from the request: HTML for people, Markdown for agents, JSON for programs. It reads `Accept`, a `.md` twin URL or `?format=`, and converts HTML to Markdown with [mdream](https://github.com/harlan-zw/mdream) when nothing else makes the Markdown.
 
-The package is small on purpose: three functions and seven types. Other packages build on it through three slots, `forms`, `render` and `ask`, so a content module or a framework can plug in without forking negotiation.
+The package is small on purpose: four functions and seven types. Other packages build on it through three slots, `forms`, `render` and `ask`, so a content module or a framework can plug in without forking negotiation.
 
 [Docs](https://whoasks.wordswithagents.com) · [Installation](https://whoasks.wordswithagents.com/guide/installation) · [Negotiation](https://whoasks.wordswithagents.com/guide/negotiation) · [Layers](https://whoasks.wordswithagents.com/guide/layers) · [What clients get](https://whoasks.wordswithagents.com/guide/negotiation#what-real-clients-get) · [API](https://whoasks.wordswithagents.com/reference/api)
 
@@ -76,7 +76,7 @@ site.forms; // the merged forms
 
 - `ask` reads the URL and headers and returns the pick. It is synchronous.
 - `respond` is for one route. The keys are the offers and the first key is the default. A function value runs only when its form is picked. A string is the body, a `Response` keeps its status and headers, and anything else goes through `JSON.stringify`. With an `html` key and no `markdown` key, it offers `markdown` made from the HTML.
-- `handle` wraps a whole app. A method other than GET or HEAD goes to `next` untouched. A 2xx response already in the picked type, such as one from a route that calls `respond`, passes through as is.
+- `handle` wraps a whole app. A method other than GET or HEAD goes to `next` untouched. A 2xx response in any type of the picked form (from `respond`) passes as a copy with `Vary` added.
 
 The types are `Layer`, `WhoAsks`, `Ask`, `Form`, `Render`, `RenderContext` and `Convert`.
 
@@ -110,7 +110,7 @@ For a media type, the range that applies is the most specific one in `Accept`: e
 
 Rule 3 covers a refusal. `Accept: text/html;q=0, */*` on a page gives Markdown, because `html` is not permitted and `*/*` permits `markdown`.
 
-A twin or `?format=` request reaches your app as the canonical URL with `Accept: <type>, text/html;q=0.9`. A page route answers with its HTML, and `handle` converts it. A route that calls `respond` answers in the picked type itself.
+A non-HTML twin or `?format=` reaches the app at the canonical URL with `Accept: <type>, text/html;q=0.9`; `?format=html` sends `next` the original request. Pages answer HTML for `handle` to convert; `respond` answers in the picked type.
 
 What real clients get:
 
@@ -289,4 +289,4 @@ export default {
 
 ## License
 
-MIT
+MIT AND Apache-2.0. See [NOTICE](./NOTICE).

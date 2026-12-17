@@ -45,7 +45,7 @@ export default defineNuxtConfig({
     start: {
       section: "guide",
       links: [
-        { label: "Guide", to: "/guide" },
+        { label: "Guide", to: "/guide/installation" },
         { label: "Reference", to: "/reference/api" },
       ],
     },
@@ -109,6 +109,9 @@ export default defineNuxtConfig({
       subsets: ["latin", "latin-ext"],
       global: true,
     })),
+  },
+  routeRules: {
+    "/guide": { redirect: "/guide/installation" },
   },
   compatibilityDate: "2026-11-01",
 });

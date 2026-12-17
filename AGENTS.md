@@ -4,6 +4,8 @@ whoasks reads each request's `Accept`, `.md` twin or `?format=` to pick the form
 
 `docs/` is the docs site (whoasks.wordswithagents.com), a separate Nuxt app on ViteHub Docs. Its pages in `docs/content` quote the README and `test/clients.ts`; change them together. Build it with `fj pnpm --filter whoasks-docs build`.
 
+`docs/STRUCTURE.md` lists every docs page with its kind, its word budget and what it holds. Read it before you add or move a page, and keep a fact on the one page that holds it.
+
 ## Rules
 
 - `src/**` takes web-standard APIs only: no `node:*` import, no `process`, no `Buffer`. Lint enforces it. Workers run this code.

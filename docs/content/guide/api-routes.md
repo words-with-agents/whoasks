@@ -1,17 +1,23 @@
 ---
-title: API routes
-description: respond answers one route in the form the request picked, from one value or function per form, with your status and headers.
+title: Answer an API route in several forms
+description: Use site.respond to answer one API route as JSON, Markdown, or HTML, set status and headers, derive Markdown, and return 406 on strict sites.
 navigation:
-  order: 4
+  order: 3
+  title: API routes
+  group: Guides
 icon: i-lucide-braces
 ---
 
-`respond(request, renders, init?)` answers one route. Each key of `renders` is a form the route offers, and the first key is the default.
+Call `site.respond(request, renders, init?)` on a route that answers programs and agents differently. It takes any Web `Request` and returns `Promise<Response>`.
 
-```ts [app.ts]
-import { H3, defineHandler } from "h3";
+## Before you start
+
+- Install `whoasks` ([Quick start](/guide/installation)).
+
+## Answer one route
+
+```ts [validate.ts]
 import { whoasks } from "whoasks";
-import { middleware } from "whoasks/h3";
 
 interface Result {
   ok: boolean;
@@ -33,122 +39,249 @@ const agentText = (r: Result): string =>
 
 const site = whoasks();
 
-export const app: H3 = new H3().use(middleware(site));
-
-app.get(
-  "/api/validate",
-  defineHandler(async (event) => {
-    const result = await validate(event.url.searchParams.get("url"));
-    return site.respond(event.req, {
-      json: result,
-      markdown: () => agentText(result),
-    });
-  }),
-);
+export async function route(request: Request): Promise<Response> {
+  const result = await validate(new URL(request.url).searchParams.get("url"));
+  return site.respond(request, {
+    json: result,
+    markdown: () => agentText(result),
+  });
+}
 ```
 
-Each client gets the form its request picked:
+In h3, pass `event.req`. Plain `curl` and Codex get `application/json`, Claude Code and Cursor get `text/markdown; charset=utf-8`, and `Accept: text/plain` gets the same text as `text/plain; charset=utf-8`.
 
-| Client               | `Content-Type`                             |
-| -------------------- | ------------------------------------------ |
-| curl, Codex          | `application/json`                         |
-| Claude Code, Cursor  | `text/markdown; charset=utf-8`             |
-| `Accept: text/plain` | `text/plain; charset=utf-8`, the same text |
-
-For `?url=https://a.dev`, an agent gets this text:
+```sh
+curl -i 'http://localhost:3000/api/validate?url=https://a.dev'
+```
 
 ```text
+HTTP 200
+content-type: application/json
+vary: Accept
+
+{"ok":false,"url":"https://a.dev","errors":[{"code":"E1","message":"Missing title","fix":"Add a <title>"}]}
+```
+
+```sh
+curl -i -H 'Accept: text/markdown' 'http://localhost:3000/api/validate?url=https://a.dev'
+```
+
+```text
+HTTP 200
+content-type: text/markdown; charset=utf-8
+vary: Accept
+
 failed validate 1 errors, https://a.dev
 error E1 Missing title. fix: Add a <title>
 ```
 
-`respond` works without h3 too. It takes a Web `Request` and returns a `Response`.
-
-## Offers and the default
-
-The keys are form names: `html`, `markdown`, `json`, and the names your layers add.
-
-Key order is the order of the offers. `{ json, markdown }` answers `Accept: */*` with JSON, and `{ markdown, json }` answers it with Markdown.
-
-A key that names no form throws `whoasks: no form named "yaml"`.
-
-## Values
-
-| Value         | What is sent                                                              |
-| ------------- | ------------------------------------------------------------------------- |
-| A string      | The string as the body                                                    |
-| A `Response`  | That response, with its own status and headers, plus `Vary`               |
-| Anything else | `JSON.stringify` of it                                                    |
-| A function    | Its return value, by the rows above. It runs only when its form is picked |
-
-A function may be async. Put expensive work in a function, so a request that picks JSON does not build the Markdown.
-
-For a string or a JSON value, `Content-Type` is the picked type. A `text/*` type gets `; charset=utf-8`, and `application/json` does not.
-
-A `Response` keeps its own `Content-Type`. whoasks does not change it.
-
-## Status and headers
-
-```ts
-return site.respond(
-  request,
-  { json: problem, markdown: () => `failed validate. ${problem.title}` },
-  { status: 422, headers: { "cache-control": "no-store" } },
-);
+```sh
+curl -i -H 'Accept: text/plain' 'http://localhost:3000/api/validate?url=https://a.dev'
 ```
 
-`init` is a `ResponseInit`. Its status and headers apply to the answer in whichever form is picked.
+```text
+HTTP 200
+content-type: text/plain; charset=utf-8
+vary: Accept
 
-`init` does not apply to a value that is a `Response`. Every answer carries `Vary: Accept`.
-
-## HTML and derived Markdown
-
-```ts
-return site.respond(request, {
-  html: () => `<main><h1>${guide.title}</h1><p>${guide.body}</p></main>`,
-  json: guide,
-});
+failed validate 1 errors, https://a.dev
+error E1 Missing title. fix: Add a <title>
 ```
 
-With an `html` key and no `markdown` key, `respond` also offers `markdown`, last, and makes it from the HTML with the converter. The derived Markdown keeps the status from `init`.
+```sh
+curl -i -H 'Accept: text/html' 'http://localhost:3000/api/validate?url=https://a.dev'
+```
 
-With no converter (`whoasks/core`, or `convert: false`), nothing is derived, and `Accept: text/markdown` gets the HTML.
+```text
+HTTP 200
+content-type: application/json
+vary: Accept
 
-Add a `markdown` key to write the Markdown yourself. It then wins over conversion.
+{"ok":false,"url":"https://a.dev","errors":[{"code":"E1","message":"Missing title","fix":"Add a <title>"}]}
+```
+
+```sh
+curl -i -H 'Accept: application/xml' 'http://localhost:3000/api/validate?url=https://a.dev'
+```
+
+```text
+HTTP 200
+content-type: application/json
+vary: Accept
+
+{"ok":false,"url":"https://a.dev","errors":[{"code":"E1","message":"Missing title","fix":"Add a <title>"}]}
+```
+
+```sh
+curl -i 'http://localhost:3000/api/validate?url=https://a.dev&format=md'
+```
+
+```text
+HTTP 200
+content-type: text/markdown; charset=utf-8
+vary: Accept
+
+failed validate 1 errors, https://a.dev
+error E1 Missing title. fix: Add a <title>
+```
+
+## Key order and defaults
+
+The keys of `renders` are form names (`html`, `markdown`, `json`, or custom forms) in offer order. The first key is the default for `*/*`. Putting `markdown` first answers `*/*` with Markdown.
+
+```sh
+curl -i 'http://localhost:3000/api/validate?url=https://a.dev'
+```
+
+```text
+HTTP 200
+content-type: text/markdown; charset=utf-8
+vary: Accept
+
+failed validate 1 errors, https://a.dev
+error E1 Missing title. fix: Add a <title>
+```
+
+Functions may be async and run only when picked. See [WhoAsks](/reference/api#whoasks) for value rules and [Errors](/reference/api#errors) for unknown keys.
+
+## Set status and headers
+
+```ts [status.ts]
+import { whoasks } from "whoasks";
+
+const site = whoasks();
+const result = {
+  ok: false,
+  url: "https://a.dev",
+  errors: [{ code: "E1", message: "Missing title", fix: "Add a <title>" }],
+};
+const agentText = () =>
+  `failed validate 1 errors, ${result.url}\nerror E1 Missing title. fix: Add a <title>`;
+
+export function route(request: Request): Promise<Response> {
+  return site.respond(
+    request,
+    { json: result, markdown: () => agentText() },
+    { status: 422, headers: { "x-check": "v1" } },
+  );
+}
+```
+
+```sh
+curl -i -H 'Accept: text/markdown' 'http://localhost:3000/api/validate?url=https://a.dev'
+```
+
+```text
+HTTP 422
+content-type: text/markdown; charset=utf-8
+vary: Accept
+x-check: v1
+
+failed validate 1 errors, https://a.dev
+error E1 Missing title. fix: Add a <title>
+```
+
+The `init` argument (`ResponseInit`) applies to whichever form is picked, keeping `init.headers`, setting `Content-Type` to the picked type, and adding `Vary: Accept`. It does not apply to a `Response` value.
+
+## Derive Markdown from HTML
+
+```ts [guide.ts]
+import { whoasks } from "whoasks";
+
+const site = whoasks();
+
+export function route(request: Request): Promise<Response> {
+  return site.respond(
+    request,
+    { html: "<main><h1>Guide</h1><p>Hello</p></main>" },
+    {
+      status: 201,
+      headers: {
+        "x-app": "1",
+        etag: '"abc"',
+        "content-length": "39",
+        "cache-control": "max-age=60",
+      },
+    },
+  );
+}
+```
+
+```sh
+curl -i -H 'Accept: text/markdown' http://localhost:3000/docs/guide
+```
+
+```text
+HTTP 201
+cache-control: max-age=60
+content-type: text/markdown; charset=utf-8
+vary: Accept
+x-app: 1
+
+# Guide
+
+Hello
+```
+
+With `html` and no `markdown`, `respond` offers derived `markdown` last. It keeps status and headers from `init` or an `html` `Response`, dropping `content-length`, `content-encoding`, and `etag`. Without a converter (`whoasks/core` or `convert: false`), nothing is derived and `Accept: text/markdown` gets HTML. Adding a `markdown` key wins over conversion.
 
 ## Refuse with 406
 
-```ts
+```ts [strict.ts]
+import { whoasks } from "whoasks";
+
 const site = whoasks({ strict: true });
+const result = {
+  ok: false,
+  url: "https://a.dev",
+  errors: [{ code: "E1", message: "Missing title", fix: "Add a <title>" }],
+};
+const agentText = () =>
+  `failed validate 1 errors, ${result.url}\nerror E1 Missing title. fix: Add a <title>`;
+
+export function route(request: Request): Promise<Response> {
+  return site.respond(request, { json: result, markdown: () => agentText() });
+}
 ```
 
-By default, a request that allows nothing offered gets the first key. `Accept: image/png` on the route above gets JSON.
-
-With `strict: true`, `respond` answers 406. The body is `text/plain` and lists the offered media types, one per line:
+```sh
+curl -i -H 'Accept: image/png' 'http://localhost:3000/api/validate?url=https://a.dev'
+```
 
 ```text
+HTTP 406
+content-type: text/plain; charset=utf-8
+vary: Accept
+
 application/json
 text/markdown
 text/x-markdown
 text/plain
 ```
 
-No function in `renders` runs for a 406.
+By default, an unallowed `Accept` gets the first key (`200`). With `strict: true`, `respond` returns `406` (`text/plain; charset=utf-8`, `Vary: Accept`, ignoring `init`), listing offered types without running `renders`. `strict` applies only to `respond`; `handle` never refuses.
 
-`strict` applies to `respond` only. `handle` never refuses, so pages, images, and other routes behind it are unaffected.
+Calling strict `respond` directly with `/api/validate.md` and `Accept: text/html` returns `406`. Behind `handle` (or `whoasks/h3`), `handle` rewrites `Accept` to `text/markdown, text/html;q=0.9`, so `respond` returns `200`.
 
-A twin or `?format=` does not bypass this. `/api/validate.md` with `Accept: text/html` allows nothing offered, so a strict site answers it 406.
+```sh
+curl -i -H 'Accept: text/html' 'http://localhost:3000/api/validate.md?url=https://a.dev'
+```
 
-## Twins and ?format= on a route
+```text
+HTTP 200
+content-type: text/markdown; charset=utf-8
+vary: Accept
 
-Behind `handle` (or the h3 middleware), `/api/validate.md` and `/api/validate?format=md` reach the route as `/api/validate`, and the route answers with its own Markdown.
+failed validate 1 errors, https://a.dev
+error E1 Missing title. fix: Add a <title>
+```
 
-A route that offers both `html` and `markdown` keeps its own Markdown on the twin. `handle` does not convert the HTML instead.
+## Behind handle
 
-`?format=json` works on a route that offers `json`: `respond` reads it from the URL.
+A `respond` route works behind `handle`. Twins (`/api/validate.md`) and `?format=md` reach `/api/validate`, and routes with both `html` and `markdown` keep their own Markdown. `?format=json` works in `respond`; plain JSON routes pass through `handle` untouched with no `Vary`.
 
-A plain JSON route that does not call `respond` is untouched by `handle`, and gets no `Vary`.
+## Next
 
-## Other forms
-
-A route can offer a form of your own, such as YAML or `application/problem+json`. See [Add a form](/guide/layers#add-a-form).
+- [Add a form](/guide/layers#add-a-form), offer YAML or `application/problem+json`.
+- [Negotiation](/guide/negotiation), the seven pick rules.
+- [API](/reference/api#whoasks), value rules and signatures.

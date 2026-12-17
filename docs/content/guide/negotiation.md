@@ -1,121 +1,106 @@
 ---
 title: Negotiation
-description: The seven rules that pick a form from a twin URL, ?format= and Accept, and what Claude Code, Cursor, Codex and curl get from each.
+description: Understand the seven rules whoasks uses to pick a form from twins, ?format=, and Accept, and what Claude Code, Cursor, Codex, and curl get.
 navigation:
-  order: 5
+  order: 8
+  title: Negotiation
+  group: Concepts
 icon: i-lucide-scale
 ---
 
-whoasks makes one pick per request: a form and a media type. The rules below run in the same order every time. `site.ask(request)` returns the pick.
+Each request gets one synchronous pick: a form and media type. Core rules read only URL and `Accept`, never `User-Agent`, so matching requests match unless a hook intervenes. Call `site.ask(request, offers?)` for the pick alone (`site.ask(request, ["json", "markdown"])` for a route).
 
-## Three words
+```ts [ask.ts]
+import { whoasks } from "whoasks";
 
-- For a media type, the range that applies is the most specific one in `Accept`: the exact type, then `type/*`, then `*/*`.
-- A type is **named** when an exact range lists it with q above 0.
-- A type is **permitted** when the range that applies has q above 0.
-- A missing, empty, or unreadable `Accept` counts as `*/*`. A range with a malformed type or q is dropped.
-- A route's **offers** are the forms it can produce, in order. A page behind `handle` offers `html`, then `markdown`. A route that calls `respond` offers its keys.
+const site = whoasks();
+const request = new Request("http://localhost:3000/docs/guide.md", {
+  headers: { accept: "*/*" },
+});
+console.log(JSON.stringify(site.ask(request), null, 2));
+```
 
-## The rules
+```json
+{
+  "form": "markdown",
+  "type": "text/markdown",
+  "reason": "twin",
+  "acceptable": true,
+  "url": "http://localhost:3000/docs/guide",
+  "vary": ["Accept"]
+}
+```
 
-1. A twin URL, or `?format=` naming an offered form, reduces the offers to that form. The twin is checked first.
-2. Among offered forms with a named type, the highest q wins. On equal q, the type listed first in `Accept` wins.
-3. If no offered form is named, the first offered form with a permitted type wins. A wildcard permits and never prefers.
-4. If nothing offered is permitted, the pick is the first offer and `acceptable` is false.
-5. The media type sent is the named type that won, else the form's first permitted type, else its first type.
-6. The hooks of the layers run last, in layer order. A hook cannot pick a form or a type the request did not allow. See [Change the pick](/guide/layers#change-the-pick).
-7. Every response whoasks shapes, and every HTML response that passes through `handle`, carries `Vary` with the entries of `ask.vary`.
+## Terms
 
-## Examples
+- Applying range: most specific match in `Accept` — exact type, `type/*`, then `*/*`.
+- **Named**: an exact range lists the type with `q > 0`.
+- **Permitted**: the applying range has `q > 0`. Missing, empty, or unreadable `Accept` counts as `*/*`; malformed ranges or `q` are dropped.
+- **Offers**: a route's forms in order (`html`, rendered forms, then `markdown` on pages; `renders` keys in `respond`).
 
-For a page that offers `html` then `markdown`:
+## The seven rules
 
-| `Accept`                               | Pick                                  | Rule                                              |
-| -------------------------------------- | ------------------------------------- | ------------------------------------------------- |
-| `*/*`                                  | `html`                                | 3. Nothing is named, the first offer is permitted |
-| `text/*`                               | `html`                                | 3. A wildcard does not prefer Markdown            |
-| `text/markdown, text/html`             | `markdown`                            | 2. Equal q, Markdown is listed first              |
-| `text/html, text/markdown`             | `html`                                | 2. Equal q, HTML is listed first                  |
-| `text/html;q=0.5, text/markdown;q=0.8` | `markdown`                            | 2. Highest q                                      |
-| `*/*;q=1, text/markdown;q=0.5`         | `markdown`                            | 2. A named type beats a wildcard, whatever its q  |
-| `text/html;q=0, */*`                   | `markdown`                            | 3. HTML is refused, `*/*` permits Markdown        |
-| `text/plain`                           | `markdown`, sent as `text/plain`      | 5. The named type is sent                         |
-| `text/x-markdown`                      | `markdown`, sent as `text/x-markdown` | 5                                                 |
-| `image/png`                            | `html`, `acceptable: false`           | 4                                                 |
-| `application/json`                     | `html`, `acceptable: false`           | 4. A page does not offer JSON                     |
+```mermaid
+flowchart TD
+  A["Request URL and Accept"] --> B{"Twin ext or ?format= matches?"}
+  B -- Yes --> C["Reduce offers to that form"]
+  B -- No --> D{"Any offered type named?"}
+  C --> D
+  D -- Yes --> E["Highest q, then Accept order"]
+  D -- No --> F["First permitted offer, else first offer"]
+  E --> G["Run layer ask hooks"]
+  F --> G
+```
 
-On equal q, the order in `Accept` decides, not the order of the offers.
+1. A twin URL (checked first), or `?format=` naming an offered form, reduces offers to that form (`?format=` serves clients that cannot set headers).
+2. Among offered forms with a named type, highest `q` wins; ties follow `Accept` order, not offer order.
+3. If no offered form is named, the first offered form with a permitted type wins. Wildcards permit and never prefer.
+4. If nothing offered is permitted, pick the first offer with `acceptable: false`. Pages send HTML; `respond` sends the first offer unless `strict: true` ([Refuse with 406](/guide/api-routes#refuse-with-406)).
+5. Media type sent is the winning named type, else the form's first permitted type, else its first type.
+6. Layer `ask` hooks run last in order; a change a hook returns is dropped when the request did not allow it ([Layers](/guide/layers#change-the-pick)).
+7. Shaped responses and passing HTML carry `Vary` from `ask.vary` ([Response headers](/reference/api#response-headers)).
 
-## URL overrides
+## Accept examples
 
-- A twin is the canonical path plus a form's `ext`. Only `markdown` has one built in, `.md`.
-- `/index.md` is the twin of `/`. A path that is only the suffix, such as `/docs/.md`, is not a twin.
-- A twin of a form the route does not offer is not a twin. On a route offering `html` and `json`, `/README.md` is an ordinary path.
-- `?format=` takes a form's name or its `ext` without the dot, exactly as written: `md`, `markdown`, `html`, `json`. Only offered forms count. Any other value stays in the URL for the app.
-- `ask.url` is the URL without the suffix and without `format`. Other query parameters stay.
-- An override still checks `Accept`. `/docs/guide.md` with `Accept: text/html` picks `markdown` with `acceptable: false`. `handle` answers it with Markdown anyway. A strict `respond` answers 406.
+For a page offering `html`, then `markdown`:
 
-## Nothing acceptable
+| `Accept`                               | Pick                            | Rule                           |
+| -------------------------------------- | ------------------------------- | ------------------------------ |
+| `*/*`                                  | `html`                          | 3: first permitted             |
+| `text/*`                               | `html`                          | 3: wildcard never prefers      |
+| `text/markdown, text/html`             | `markdown`                      | 2: equal `q`, listed first     |
+| `text/html, text/markdown`             | `html`                          | 2: equal `q`, listed first     |
+| `text/html;q=0.5, text/markdown;q=0.8` | `markdown`                      | 2: highest `q`                 |
+| `*/*;q=1, text/markdown;q=0.5`         | `markdown`                      | 2: named beats wildcard        |
+| `text/html;q=0, */*`                   | `markdown`                      | 3: HTML refused, `*/*` permits |
+| `text/plain`                           | `markdown` as `text/plain`      | 5: named type sent             |
+| `text/x-markdown`                      | `markdown` as `text/x-markdown` | 5: named type sent             |
+| `image/png`                            | `html`, `acceptable: false`     | 4: nothing permitted           |
+| `application/json`                     | `html`, `acceptable: false`     | 4: JSON not offered            |
 
-`handle` sends the first offer and never refuses. `respond` sends the first offer too, unless the site is strict. See [Refuse with 406](/guide/api-routes#refuse-with-406).
+## Twins and ?format=
 
-## Vary
+Only `markdown` has a built-in `ext` (`.md`). A suffix-only path (`/docs/.md`) or unoffered twin (`/README.md` on `html`/`json`) is not a twin. Parameter `?format=` matches a form's name or dotless `ext` exactly (`md`, `markdown`, `html`, `json` if offered). Unknown values or `?format=MD` stay in the URL; `ask.url` drops the suffix or `format` and keeps other parameters.
 
-- `ask.vary` starts as `["Accept"]`.
-- A hook that reads another header adds it, as the Codex layer adds `User-Agent`.
-- whoasks appends each name once and keeps a `Vary` the app already set. `Vary: Cookie, accept` stays as it is.
-- A response that passes through `handle` untouched, such as an image or a plain JSON route, gets no `Vary`.
+Overrides still check `Accept`. Requesting `/docs/guide.md` with `Accept: text/html` picks `markdown` (`text/markdown`, `reason: "twin"`, `acceptable: false`). Middleware `handle` answers Markdown anyway. See [Refuse with 406](/guide/api-routes#refuse-with-406) for strict `respond` and [`Ask`](/reference/api#ask) for `reason` values.
 
 ## What real clients get
 
-The table is the conformance matrix in `test/conformance.test.ts`, which runs every row against `site.handle` and against an h3 app. "Page" is a page behind `handle`. "API route" calls `respond` with `json` then `markdown`.
+Rows come from `test/conformance.test.ts` on `site.handle` and h3 ("Page" is `/docs/guide`; "API" calls `respond` with `json`, `markdown`). Sources live in `test/clients.ts`.
 
-| Client               | `Accept`                                                                                                     | Page                   | Page `.md` twin or `?format=md` | API route                    |
-| -------------------- | ------------------------------------------------------------------------------------------------------------ | ---------------------- | ------------------------------- | ---------------------------- |
-| Claude Code WebFetch | `text/markdown, text/html, */*`                                                                              | `text/markdown`        | `text/markdown`                 | `text/markdown`              |
-| Cursor               | `text/markdown,text/html;q=0.9,application/xhtml+xml;q=0.8,application/xml;q=0.7,image/webp;q=0.6,*/*;q=0.5` | `text/markdown`        | `text/markdown`                 | `text/markdown`              |
-| Codex                | `text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8`                                            | `text/html`            | `text/markdown`                 | `application/json`           |
-| curl                 | `*/*`                                                                                                        | `text/html`            | `text/markdown`                 | `application/json`           |
-| Synthetic            | `text/plain`                                                                                                 | `text/plain`, Markdown | `text/plain`, Markdown          | `text/plain`, the agent text |
-| Synthetic            | `application/json`                                                                                           | `text/html`            | `text/markdown`                 | `application/json`           |
+| Client      | Source     | `Accept`                                                                                                     | Page                    | Twin / `?format=md`     | API                       |
+| ----------- | ---------- | ------------------------------------------------------------------------------------------------------------ | ----------------------- | ----------------------- | ------------------------- |
+| Claude Code | captured   | `text/markdown, text/html, */*`                                                                              | `text/markdown`         | `text/markdown`         | `text/markdown`           |
+| Cursor      | unverified | `text/markdown,text/html;q=0.9,application/xhtml+xml;q=0.8,application/xml;q=0.7,image/webp;q=0.6,*/*;q=0.5` | `text/markdown`         | `text/markdown`         | `text/markdown`           |
+| Codex       | reported   | `text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8`                                            | `text/html`             | `text/markdown`         | `application/json`        |
+| `curl`      | captured   | `*/*`                                                                                                        | `text/html`             | `text/markdown`         | `application/json`        |
+| Synthetic   | synthetic  | `text/plain`                                                                                                 | `text/plain` (Markdown) | `text/plain` (Markdown) | `text/plain` (agent text) |
+| Synthetic   | synthetic  | `application/json`                                                                                           | `text/html`             | `text/markdown`         | `application/json`        |
 
-### Where the headers come from
+Codex sends a browser-like `Accept`, getting HTML on a page and `text/markdown` on a twin via `*/*`. Because `Accept` cannot separate Codex from a browser, add a `User-Agent` hook to serve `text/plain` to `ChatGPT-User` ([Change the pick](/guide/layers#change-the-pick)).
 
-| Header                 | Source                                                                                                    |
-| ---------------------- | --------------------------------------------------------------------------------------------------------- |
-| Claude Code            | Captured by us from Claude Code's WebFetch, 6 December 2026                                               |
-| curl                   | curl's default, captured by us, 6 December 2026                                                           |
-| Codex                  | From [PostHog/posthog.com#21381](https://github.com/PostHog/posthog.com/issues/21381). Not captured by us |
-| Cursor                 | Unverified. A summary of Checkly's February 2026 article. Not captured by us                              |
-| The two synthetic rows | No client is known to send them. They exercise the rules                                                  |
+## Related
 
-`test/clients.ts` in the repository lists each header with its source.
-
-## Codex and twin URLs
-
-Codex sends a browser-like `Accept`, so on a page it gets HTML, and on a twin URL it gets `text/markdown` through `*/*`.
-
-The README reports that Codex's fetch tool rejects `text/markdown`. We did not capture that ourselves.
-
-`Accept` alone cannot tell Codex from a browser, and whoasks does not read the User-Agent. A layer that reads the User-Agent sends `text/plain` to it instead. See [Change the pick](/guide/layers#change-the-pick) for the code.
-
-## Read the pick
-
-```ts
-const ask = site.ask(request);
-// GET /docs/guide.md, Accept: */*
-// { form: "markdown", type: "text/markdown", reason: "twin", acceptable: true,
-//   url: URL "https://example.com/docs/guide", vary: ["Accept"] }
-```
-
-`ask` is synchronous and builds no response.
-
-With no second argument, it uses the page offers. Pass the offers of a route to ask for that route: `site.ask(request, ["json", "markdown"])`.
-
-| `reason`  | When                                                                                             |
-| --------- | ------------------------------------------------------------------------------------------------ |
-| `twin`    | The path ended with a form's `ext`                                                               |
-| `query`   | `?format=` named an offered form                                                                 |
-| `accept`  | `Accept` named the picked type, or refused the first offer so a later one won                    |
-| `default` | The pick is the first offer and `Accept` did not name its type. Also when nothing was acceptable |
-| `layer`   | A hook changed the form or the type                                                              |
+- [Pages and Markdown twins](/guide/pages)
+- [Extend whoasks with layers](/guide/layers#change-the-pick)
+- [API](/reference/api#ask)
