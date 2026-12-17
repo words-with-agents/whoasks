@@ -8,7 +8,7 @@ navigation:
 icon: i-lucide-file-text
 ---
 
-Wrapping an app with `site.handle(request, next)` serves HTML pages as Markdown for `Accept: text/markdown`, `?format=md`, and twin URLs (a page path plus a form's `ext`, such as `/docs/guide.md` for `/docs/guide`). `handle` can answer a page in these forms, in this order: `html`, each [form a layer renders](/guide/layers#render-a-form-from-your-own-source), then `markdown` when a converter is set. This list is the page offers. Requests that allow nothing offered still get HTML, because `handle` never answers `406`.
+Wrapping an app with `site.handle(request, next)` serves HTML pages as Markdown for `Accept: text/markdown`, `?format=md`, and twin URLs (a page path plus a form's `ext`, such as `/docs/guide.md` for `/docs/guide`). `handle` can answer a page in these forms, in this order: `html`, each [form a layer renders](/guide/layers#render-a-form-from-your-own-source), then `markdown` when a converter is set. This list is the page offers. When nothing is permitted, `handle` picks the forced form or defaults to HTML.
 
 ## What handle does with each request
 

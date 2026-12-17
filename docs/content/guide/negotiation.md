@@ -58,10 +58,10 @@ flowchart TD
 1. A twin URL (checked first), or `?format=` naming an offered form, reduces the offers to that form (`?format=` serves clients that cannot set headers).
 2. Among offered forms with a named type, the highest `q` wins; ties follow `Accept` order, not offer order.
 3. If no offered form is named, the first offered form with a permitted type wins. Wildcards permit and never prefer.
-4. If nothing offered is permitted, pick the first offer with `acceptable: false`. Pages send HTML; `respond` sends the first offer unless `strict: true` ([Refuse with 406](/guide/api-routes#refuse-with-406)).
+4. If nothing offered is permitted, pick the first offer with `acceptable: false`. `respond` sends the first offer unless `strict: true` ([Refuse with 406](/guide/api-routes#refuse-with-406)).
 5. The media type sent is the winning named type, else the form's first permitted type, else its first type.
 6. Layer `ask` hooks run last in order; a change a hook returns is dropped when the request did not allow it ([Layers](/guide/layers#change-the-pick)).
-7. Every response whoasks builds, and every HTML response that passes through `handle`, carries `Vary` with the entries of `ask.vary` ([Response headers](/reference/api#response-headers)).
+7. Responses whoasks builds and HTML `handle` passes for GET or HEAD carry `Vary` with the entries of `ask.vary` ([Response headers](/reference/api#response-headers)).
 
 ## Accept examples
 
