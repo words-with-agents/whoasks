@@ -13,7 +13,7 @@ icon: i-lucide-server
 ## Before you start
 
 - Install `whoasks` ([Quick start](/guide/installation)).
-- For `whoasks/h3`, install the optional peer dependency `h3` 2.0.8 or later.
+- For `whoasks/h3`, install the optional peer dependency `h3` `^2.0.8`.
 
 ## h3
 
