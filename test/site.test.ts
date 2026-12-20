@@ -194,6 +194,54 @@ describe("handle", () => {
     expect(next).toHaveBeenCalledOnce();
   });
 
+  it("keeps byte reads on a renderer's response", async () => {
+    const site = core({ render: { markdown: () => new Response("hello") } });
+    const response = await site.handle(get("/guide.md"), app());
+    const reader = response.body!.getReader({ mode: "byob" });
+    const chunk = await reader.read(new Uint8Array(8));
+    expect(new TextDecoder().decode(chunk.value)).toBe("hello");
+    expect((await reader.read(new Uint8Array(8))).done).toBe(true);
+  });
+
+  it("does not start the app from a pull that resumes after cancellation", async () => {
+    const started = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    const finished = Promise.withResolvers<void>();
+    const next = app();
+    const site = core({
+      render: {
+        markdown(ctx) {
+          return new Response(
+            new ReadableStream(
+              {
+                async pull() {
+                  started.resolve();
+                  await resume.promise;
+                  try {
+                    const page = await ctx.next();
+                    void page.body?.cancel();
+                  } finally {
+                    finished.resolve();
+                  }
+                },
+              },
+              { highWaterMark: 0 },
+            ),
+          );
+        },
+      },
+    });
+    const response = await site.handle(get("/guide.md"), next);
+    const reader = response.body!.getReader();
+    const read = reader.read();
+    await started.promise;
+    await reader.cancel();
+    resume.resolve();
+    await finished.promise;
+    expect((await read).done).toBe(true);
+    expect(next).not.toHaveBeenCalled();
+  });
+
   it("releases the app stream when a renderer fails after checking the page", async () => {
     const cancel = vi.fn();
     const site = core({

@@ -82,17 +82,20 @@ export function whoasks(...layers: Layer[]): WhoAsks {
       }
       let app: Promise<Response> | undefined;
       const answer = () => (app ??= Promise.resolve(next(canonical)));
+      let finished = false;
       let clones: WeakSet<ReadableStream> | undefined;
       const ctx: RenderContext = {
         request,
         ask: picked,
         async next() {
+          if (finished) throw new TypeError("The renderer response has closed");
           const copy = (await answer()).clone();
           if (copy.body) (clones ??= new WeakSet()).add(copy.body);
           return copy;
         },
       };
       const discardPage = (kept?: Response) => {
+        finished = true;
         // A renderer can recover from a rejected next() or return before it settles.
         void app?.then(
           (page) => discardBody(page, kept),
@@ -150,16 +153,30 @@ function shape(value: unknown, picked: Ask, init?: ResponseInit): Response {
   return withVary(new Response(body, { ...init, headers }), picked.vary);
 }
 
-function deferCleanup(response: Response, body: ReadableStream<Uint8Array>, cleanup: () => void) {
+function deferCleanup(
+  response: Response,
+  body: ReadableStream<Uint8Array<ArrayBuffer>>,
+  cleanup: () => void,
+) {
+  let type: "bytes" | undefined;
+  try {
+    body.getReader({ mode: "byob" }).releaseLock();
+    type = "bytes";
+  } catch {
+    // Default streams reject byte readers and keep ownership of their chunks.
+  }
   const reader = body.getReader();
   // closed settles on completion, cancellation or error, even between pulls.
   void reader.closed.then(cleanup, cleanup);
   const stream = new ReadableStream<Uint8Array>(
     {
+      type,
       async pull(controller) {
         const chunk = await reader.read();
-        if (chunk.done) controller.close();
-        else controller.enqueue(chunk.value);
+        if (chunk.done) {
+          controller.close();
+          if ("byobRequest" in controller) controller.byobRequest?.respond(0);
+        } else controller.enqueue(chunk.value);
       },
       cancel: (reason) => reader.cancel(reason),
     },
