@@ -203,6 +203,25 @@ describe("handle", () => {
     expect((await reader.read(new Uint8Array(8))).done).toBe(true);
   });
 
+  it("forwards a byte read to a renderer that fills the requested view", async () => {
+    const body = new ReadableStream({
+      type: "bytes",
+      pull(controller) {
+        const request = controller.byobRequest!;
+        const view = request.view!;
+        expect(view.byteLength).toBe(8);
+        new Uint8Array(view.buffer, view.byteOffset, 1)[0] = 42;
+        request.respond(1);
+        controller.close();
+      },
+    });
+    const site = core({ render: { markdown: () => new Response(body) } });
+    const response = await site.handle(get("/guide.md"), app());
+    const reader = response.body!.getReader({ mode: "byob" });
+    expect((await reader.read(new Uint8Array(8))).value).toEqual(Uint8Array.of(42));
+    expect((await reader.read(new Uint8Array(8))).done).toBe(true);
+  });
+
   it("does not start the app from a pull that resumes after cancellation", async () => {
     const started = Promise.withResolvers<void>();
     const resume = Promise.withResolvers<void>();

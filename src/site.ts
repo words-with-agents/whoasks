@@ -165,14 +165,34 @@ function deferCleanup(
   } catch {
     // Default streams reject byte readers and keep ownership of their chunks.
   }
-  const reader = body.getReader();
-  // closed settles on completion, cancellation or error, even between pulls.
-  void reader.closed.then(cleanup, cleanup);
+  type Reader = ReadableStreamDefaultReader<Uint8Array<ArrayBuffer>> | ReadableStreamBYOBReader;
+  let reader: Reader = watch(body.getReader());
+  function watch<T extends Reader>(current: T): T {
+    // Switching reader modes rejects the old reader's closed promise.
+    void current.closed.then(cleanup, () => {
+      if (reader === current) cleanup();
+    });
+    return current;
+  }
+  function read(view?: ArrayBufferView | null) {
+    if (view) {
+      if (!(reader instanceof ReadableStreamBYOBReader)) {
+        reader.releaseLock();
+        reader = watch(body.getReader({ mode: "byob" }));
+      }
+      return reader.read(new Uint8Array(view.byteLength));
+    }
+    if (reader instanceof ReadableStreamBYOBReader) {
+      reader.releaseLock();
+      reader = watch(body.getReader());
+    }
+    return reader.read();
+  }
   const stream = new ReadableStream<Uint8Array>(
     {
       type,
       async pull(controller) {
-        const chunk = await reader.read();
+        const chunk = await read("byobRequest" in controller ? controller.byobRequest?.view : null);
         if (chunk.done) {
           controller.close();
           if ("byobRequest" in controller) controller.byobRequest?.respond(0);
