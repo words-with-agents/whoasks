@@ -163,6 +163,8 @@ export function contentMarkdown(find: Find): Layer {
     render: {
       markdown: async ({ ask, next }) => {
         const page = await next();
+        // Only the status matters here. Waiting for cancellation can block the other copy.
+        void page.body?.cancel().catch(() => undefined);
         if (!page.ok) return undefined;
         return (await find(ask.url.pathname))?.markdown;
       },

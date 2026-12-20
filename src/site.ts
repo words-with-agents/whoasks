@@ -87,9 +87,25 @@ export function whoasks(...layers: Layer[]): WhoAsks {
         ask: picked,
         next: async () => (await answer()).clone(),
       };
-      for (const render of renderers[picked.form] ?? []) {
-        const body = await render(ctx);
-        if (body != null) return shape(body, picked);
+      const discardPage = (kept?: Response) => {
+        // A renderer can recover from a rejected next() or return before it settles.
+        void app?.then(
+          (page) => discardBody(page, kept),
+          () => undefined,
+        );
+      };
+      try {
+        for (const render of renderers[picked.form] ?? []) {
+          const body = await render(ctx);
+          if (body != null) {
+            const rendered = shape(body, picked);
+            discardPage(rendered);
+            return rendered;
+          }
+        }
+      } catch (error) {
+        discardPage();
+        throw error;
       }
 
       const response = await answer();
@@ -100,7 +116,13 @@ export function whoasks(...layers: Layer[]): WhoAsks {
       // A real file such as /README.md: its canonical URL is no HTML page.
       const twin = picked.url.pathname !== new URL(request.url).pathname;
       if (twin && !(isHtml(response) && response.ok)) {
-        return pass(await next(request));
+        let file: Response | undefined;
+        try {
+          file = await next(request);
+          return pass(file);
+        } finally {
+          discardBody(response, file);
+        }
       }
       if (picked.form === "markdown" && convert && isHtml(response)) {
         return toMarkdown(response, picked, request, convert);
@@ -119,14 +141,18 @@ function shape(value: unknown, picked: Ask, init?: ResponseInit): Response {
   return withVary(new Response(body, { ...init, headers }), picked.vary);
 }
 
+function discardBody(response: Response, kept?: Response) {
+  // Cancelling a clone can wait until the other branch is read.
+  if (response.body !== kept?.body) void response.body?.cancel().catch(() => undefined);
+}
+
 /** Converts an HTML response, keeping its status and dropping the headers that described the HTML bytes. */
 async function toMarkdown(response: Response, picked: Ask, request: Request, convert: Convert) {
   const headers = new Headers(response.headers);
   for (const name of ["content-length", "content-encoding", "etag"]) headers.delete(name);
   let markdown: string | undefined;
   if (request.method === "HEAD") {
-    // Cancelling a clone can wait until the cached original is read.
-    void response.body?.cancel().catch(() => undefined);
+    discardBody(response);
   } else if (response.body)
     markdown = await convert(await response.text(), { request, url: picked.url });
   return shape(markdown, picked, { status: response.status, headers });
