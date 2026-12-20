@@ -116,6 +116,36 @@ describe("handle", () => {
     expect(next).toHaveBeenCalledOnce();
   });
 
+  it("lets a client cancel the stream returned by a renderer", async () => {
+    const cancel = vi.fn();
+    const site = core({ render: { markdown: (ctx) => ctx.next() } });
+    const response = await site.handle(
+      get("/guide.md"),
+      () => new Response(new ReadableStream({ cancel })),
+    );
+    await response.body!.cancel();
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
+  it("releases the app stream when a renderer fails after checking the page", async () => {
+    const cancel = vi.fn();
+    const site = core({
+      render: {
+        async markdown(ctx) {
+          const page = await ctx.next();
+          void page.body?.cancel();
+          throw new Error("render failed");
+        },
+      },
+    });
+    const result = site.handle(
+      get("/guide.md"),
+      () => new Response(new ReadableStream({ cancel })),
+    );
+    await expect(result).rejects.toThrow("render failed");
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
   it("gives the renderers the original request when the URL needed no rewrite", async () => {
     const request = get("/guide", "text/markdown");
     const next = app();
@@ -182,6 +212,35 @@ describe("handle", () => {
     expect(canonical?.url).toBe(`${origin}/docs/guide?x=1`);
     expect(canonical?.headers.get("accept")).toBe("text/markdown, text/html;q=0.9");
     expect(await response.text()).toBe("md:<h1>Guide</h1>");
+  });
+
+  it("cancels the unused page stream when serving a real .md file", async () => {
+    const cancel = vi.fn();
+    const request = get("/notes.md");
+    const response = await core({ convert }).handle(request, (req) =>
+      req === request
+        ? new Response("# Notes")
+        : new Response(new ReadableStream({ cancel }), { status: 404 }),
+    );
+    expect(await response.text()).toBe("# Notes");
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
+  it("cancels the unused page even if the file lookup fails", async () => {
+    const cancel = vi.fn();
+    const request = get("/notes.md");
+    const result = core({ convert }).handle(request, (req) => {
+      if (req === request) throw new Error("file lookup failed");
+      return new Response(new ReadableStream({ cancel }), { status: 404 });
+    });
+    await expect(result).rejects.toThrow("file lookup failed");
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
+  it("keeps a shared error body readable when both URLs return it", async () => {
+    const missing = html("missing", { status: 404 });
+    const response = await core({ convert }).handle(get("/missing.md"), () => missing);
+    expect(await response.text()).toBe("missing");
   });
 
   it("still serves a real .md file", async () => {

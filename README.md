@@ -141,7 +141,7 @@ An integration is a function that returns a `Layer`, a plain object. `whoasks(..
 Merge rules:
 
 - `forms`: a later layer replaces a form with the same name. `{ types, ext? }` adds a form, and the form's name is its key.
-- `render`: each form keeps a list in layer order. The first renderer that returns a body wins. A renderer gets `{ request, ask, next }`, where `next()` returns the app's own response for `ask.url`. Returning nothing lets the next renderer try.
+- `render`: each form keeps a list in layer order. The first renderer that returns a body wins. A renderer gets `{ request, ask, next }`, where `next()` returns a fresh clone of the app's response for `ask.url`. Read, return or cancel that clone. Returning nothing lets the next renderer try.
 - `ask`: every hook runs, in layer order. It returns the part of the pick it wants to change. The core drops a change the request did not allow, so a hook cannot send a type the client refused.
 - `convert` and `strict`: the last layer that sets one wins.
 
