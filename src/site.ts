@@ -82,12 +82,20 @@ export function whoasks(...layers: Layer[]): WhoAsks {
       }
       let app: Promise<Response> | undefined;
       const answer = () => (app ??= Promise.resolve(next(canonical)));
+      let finished = false;
+      let clones: WeakSet<ReadableStream> | undefined;
       const ctx: RenderContext = {
         request,
         ask: picked,
-        next: async () => (await answer()).clone(),
+        async next() {
+          if (finished) throw new TypeError("The renderer response has closed");
+          const copy = (await answer()).clone();
+          if (copy.body) (clones ??= new WeakSet()).add(copy.body);
+          return copy;
+        },
       };
       const discardPage = (kept?: Response) => {
+        finished = true;
         // A renderer can recover from a rejected next() or return before it settles.
         void app?.then(
           (page) => discardBody(page, kept),
@@ -99,6 +107,10 @@ export function whoasks(...layers: Layer[]): WhoAsks {
           const body = await render(ctx);
           if (body != null) {
             const rendered = shape(body, picked);
+            // A custom stream can still call next() from pull() after render returns.
+            if (body instanceof Response && rendered.body && !clones?.has(rendered.body)) {
+              return deferCleanup(rendered, rendered.body, () => discardPage(rendered));
+            }
             discardPage(rendered);
             return rendered;
           }
@@ -139,6 +151,58 @@ function shape(value: unknown, picked: Ask, init?: ResponseInit): Response {
   headers.set("content-type", contentType(picked.type));
   const body = typeof value === "string" ? value : JSON.stringify(value);
   return withVary(new Response(body, { ...init, headers }), picked.vary);
+}
+
+function deferCleanup(
+  response: Response,
+  body: ReadableStream<Uint8Array<ArrayBuffer>>,
+  cleanup: () => void,
+) {
+  let type: "bytes" | undefined;
+  try {
+    body.getReader({ mode: "byob" }).releaseLock();
+    type = "bytes";
+  } catch {
+    // Default streams reject byte readers and keep ownership of their chunks.
+  }
+  type Reader = ReadableStreamDefaultReader<Uint8Array<ArrayBuffer>> | ReadableStreamBYOBReader;
+  let reader: Reader = watch(body.getReader());
+  function watch<T extends Reader>(current: T): T {
+    // Switching reader modes rejects the old reader's closed promise.
+    void current.closed.then(cleanup, () => {
+      if (reader === current) cleanup();
+    });
+    return current;
+  }
+  function read(view?: ArrayBufferView | null) {
+    if (view) {
+      if (!(reader instanceof ReadableStreamBYOBReader)) {
+        reader.releaseLock();
+        reader = watch(body.getReader({ mode: "byob" }));
+      }
+      return reader.read(new Uint8Array(view.byteLength));
+    }
+    if (reader instanceof ReadableStreamBYOBReader) {
+      reader.releaseLock();
+      reader = watch(body.getReader());
+    }
+    return reader.read();
+  }
+  const stream = new ReadableStream<Uint8Array>(
+    {
+      type,
+      async pull(controller) {
+        const chunk = await read("byobRequest" in controller ? controller.byobRequest?.view : null);
+        if (chunk.done) {
+          controller.close();
+          if ("byobRequest" in controller) controller.byobRequest?.respond(0);
+        } else controller.enqueue(chunk.value);
+      },
+      cancel: (reason) => reader.cancel(reason),
+    },
+    { highWaterMark: 0 },
+  );
+  return new Response(stream, response);
 }
 
 function discardBody(response: Response, kept?: Response) {
