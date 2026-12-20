@@ -12,7 +12,7 @@ const shared: UserConfig = {
 
 // whoasks/core and whoasks/preference build alone, so they get no shared chunk to import and stay single files.
 const config: UserConfig[] = defineConfig([
-  { ...shared, entry: { core: "src/core.ts" }, clean: true },
+  { ...shared, entry: { core: "src/core.ts" }, clean: true, minify: true },
   {
     ...shared,
     entry: { preference: "src/preference.ts" },
