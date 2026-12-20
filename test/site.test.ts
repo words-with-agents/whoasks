@@ -127,6 +127,33 @@ describe("handle", () => {
     expect(cancel).toHaveBeenCalledOnce();
   });
 
+  it("lets a renderer call next again when its stream is read", async () => {
+    const next = app();
+    const site = core({
+      render: {
+        async markdown(ctx) {
+          const page = await ctx.next();
+          void page.body?.cancel();
+          return new Response(
+            new ReadableStream(
+              {
+                async pull(controller) {
+                  const copy = await ctx.next();
+                  controller.enqueue(new Uint8Array(await copy.arrayBuffer()));
+                  controller.close();
+                },
+              },
+              { highWaterMark: 0 },
+            ),
+          );
+        },
+      },
+    });
+    const response = await site.handle(get("/guide.md"), next);
+    expect(await response.text()).toBe("<h1>Guide</h1>");
+    expect(next).toHaveBeenCalledOnce();
+  });
+
   it("releases the app stream when a renderer fails after checking the page", async () => {
     const cancel = vi.fn();
     const site = core({

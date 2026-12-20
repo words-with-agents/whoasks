@@ -82,10 +82,15 @@ export function whoasks(...layers: Layer[]): WhoAsks {
       }
       let app: Promise<Response> | undefined;
       const answer = () => (app ??= Promise.resolve(next(canonical)));
+      let clones: WeakSet<ReadableStream> | undefined;
       const ctx: RenderContext = {
         request,
         ask: picked,
-        next: async () => (await answer()).clone(),
+        async next() {
+          const copy = (await answer()).clone();
+          if (copy.body) (clones ??= new WeakSet()).add(copy.body);
+          return copy;
+        },
       };
       const discardPage = (kept?: Response) => {
         // A renderer can recover from a rejected next() or return before it settles.
@@ -99,7 +104,9 @@ export function whoasks(...layers: Layer[]): WhoAsks {
           const body = await render(ctx);
           if (body != null) {
             const rendered = shape(body, picked);
-            discardPage(rendered);
+            // A custom stream can still call next() from pull() after render returns.
+            if (!(body instanceof Response) || !body.body || clones?.has(body.body))
+              discardPage(rendered);
             return rendered;
           }
         }
