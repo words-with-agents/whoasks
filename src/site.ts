@@ -123,7 +123,10 @@ function shape(value: unknown, picked: Ask, init?: ResponseInit): Response {
 async function toMarkdown(response: Response, picked: Ask, request: Request, convert: Convert) {
   const headers = new Headers(response.headers);
   for (const name of ["content-length", "content-encoding", "etag"]) headers.delete(name);
-  const markdown = await convert(await response.text(), { request, url: picked.url });
+  const markdown =
+    request.method === "HEAD" || response.body === null
+      ? undefined
+      : await convert(await response.text(), { request, url: picked.url });
   return shape(markdown, picked, { status: response.status, headers });
 }
 
