@@ -127,6 +127,46 @@ describe("handle", () => {
     expect(cancel).toHaveBeenCalledOnce();
   });
 
+  it.each(["complete", "cancel", "error"])("releases the cached page on %s", async (end) => {
+    const cancel = vi.fn();
+    const pull = vi.fn();
+    const site = core({
+      render: {
+        async markdown(ctx) {
+          const peek = async () => {
+            const page = await ctx.next();
+            void page.body?.cancel();
+          };
+          if (end !== "error") await peek();
+          if (end === "complete") return new Response("replacement");
+          return new Response(
+            new ReadableStream(
+              {
+                async pull() {
+                  pull();
+                  await peek();
+                  throw new Error("render failed");
+                },
+              },
+              { highWaterMark: 0 },
+            ),
+          );
+        },
+      },
+    });
+    const response = await site.handle(
+      get("/guide.md"),
+      () => new Response(new ReadableStream({ cancel })),
+    );
+    if (end === "complete") expect(await response.text()).toBe("replacement");
+    else if (end === "error") await expect(response.text()).rejects.toThrow("render failed");
+    else {
+      await response.body!.cancel();
+      expect(pull).not.toHaveBeenCalled();
+    }
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
   it("lets a renderer call next again when its stream is read", async () => {
     const next = app();
     const site = core({

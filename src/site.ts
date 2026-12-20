@@ -105,8 +105,10 @@ export function whoasks(...layers: Layer[]): WhoAsks {
           if (body != null) {
             const rendered = shape(body, picked);
             // A custom stream can still call next() from pull() after render returns.
-            if (!(body instanceof Response) || !body.body || clones?.has(body.body))
-              discardPage(rendered);
+            if (body instanceof Response && rendered.body && !clones?.has(rendered.body)) {
+              return deferCleanup(rendered, rendered.body, () => discardPage(rendered));
+            }
+            discardPage(rendered);
             return rendered;
           }
         }
@@ -146,6 +148,24 @@ function shape(value: unknown, picked: Ask, init?: ResponseInit): Response {
   headers.set("content-type", contentType(picked.type));
   const body = typeof value === "string" ? value : JSON.stringify(value);
   return withVary(new Response(body, { ...init, headers }), picked.vary);
+}
+
+function deferCleanup(response: Response, body: ReadableStream<Uint8Array>, cleanup: () => void) {
+  const reader = body.getReader();
+  // closed settles on completion, cancellation or error, even between pulls.
+  void reader.closed.then(cleanup, cleanup);
+  const stream = new ReadableStream<Uint8Array>(
+    {
+      async pull(controller) {
+        const chunk = await reader.read();
+        if (chunk.done) controller.close();
+        else controller.enqueue(chunk.value);
+      },
+      cancel: (reason) => reader.cancel(reason),
+    },
+    { highWaterMark: 0 },
+  );
+  return new Response(stream, response);
 }
 
 function discardBody(response: Response, kept?: Response) {
