@@ -146,11 +146,12 @@ describe("handle", () => {
   ] as const)("keeps %s %i bodyless when Markdown is picked", async (method, status) => {
     const converter = vi.fn(convert);
     const request = get("/guide", "text/markdown", { method });
-    const response = await core({ convert: converter }).handle(
-      request,
-      () =>
-        new Response(null, { status, headers: { "content-type": "text/html", vary: "Cookie" } }),
-    );
+    const upstream = new Response(method === "HEAD" ? "<h1>Guide</h1>" : null, {
+      status,
+      headers: { "content-type": "text/html", vary: "Cookie" },
+    });
+    const response = await core({ convert: converter }).handle(request, () => upstream);
+    if (method === "HEAD") expect(upstream.bodyUsed).toBe(true);
     expect(response.status).toBe(status);
     expect(response.body).toBeNull();
     expect(response.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
