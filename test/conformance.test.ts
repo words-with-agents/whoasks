@@ -126,6 +126,12 @@ const targets: Record<string, (request: Request) => Promise<Response>> = {
 
 for (const [target, send] of Object.entries(targets)) {
   describe(target, () => {
+    it("respects q=0 after a quoted parameter containing a comma", async () => {
+      const accept = 'text/markdown;profile="https://example.com/a,b";q=0, text/html;q=0.8';
+      const response = await send(new Request(origin + "/docs/guide", { headers: { accept } }));
+      expect(response.headers.get("content-type")).toBe(htmlType);
+    });
+
     for (const client of clients) {
       describe(client.id, () => {
         for (const route of routes) {

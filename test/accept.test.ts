@@ -13,6 +13,13 @@ describe("parseAccept", () => {
     ]);
   });
 
+  it("ignores a q inside a quoted value even after an escaped quote", () => {
+    expect(types(String.raw`text/html;title="a\";q=0;b";q=0.8, text/plain`)).toEqual([
+      ["text/html", 0.8],
+      ["text/plain", 1],
+    ]);
+  });
+
   it("counts a missing, empty or blank header as */*", () => {
     for (const header of [null, undefined, "", "  ", ","]) {
       expect(types(header)).toEqual([["*/*", 1]]);
@@ -27,6 +34,7 @@ describe("parseAccept", () => {
       "a/four;q=",
       "a/five;q=1.5",
       "a/six;q=0.1234",
+      'a/quoted;q="0.5"',
       "a/seven;q=0",
       "a/eight;q=0.125",
       "a/nine;q=1.000",
