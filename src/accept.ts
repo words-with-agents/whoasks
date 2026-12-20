@@ -14,7 +14,10 @@ const qvalue = /^(?:0(?:\.\d{0,3})?|1(?:\.0{0,3})?)$/;
 /** The ranges in header order. A range with a malformed type or q is dropped. A header with no range left counts as `*\/*`. */
 export function parseAccept(header: string | null | undefined): MediaRange[] {
   const ranges: MediaRange[] = [];
-  for (const part of (header ?? "").split(",")) {
+  // Discard quoted parameter values before splitting on commas and semicolons.
+  // Keep the quotes so a quoted q still fails the qvalue check.
+  const masked = (header ?? "").replace(/=\s*"(?:[^"\\]|\\.)*"/g, '=""');
+  for (const part of masked.split(",")) {
     const [range = "", ...params] = part.split(";");
     const type = range.trim().toLowerCase();
     const [main = "", sub = "", ...rest] = type.split("/");

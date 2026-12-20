@@ -92,7 +92,7 @@ prefersType("text/*", "text/markdown", "text/html"); // false: a range never pre
 prefersType("text/html;q=0, */*", "text/markdown", "text/html"); // true: HTML is refused
 ```
 
-It is not the rule set below. `whoasks()` drops a range with a malformed q and ignores parameters. `prefersType` reads a q that is not a number as 1, and skips a range with any parameter other than `charset=utf-8`, because both types are sent as UTF-8. `whoasks/preference` has no imports and stays under 2 kB.
+It is not the rule set below. `whoasks()` drops a range with a malformed q and ignores other parameters, including commas and semicolons inside quoted values. `prefersType` reads a q that is not a number as 1, and skips a range with any parameter other than `charset=utf-8`, because both types are sent as UTF-8. `whoasks/preference` has no imports and stays under 2 kB.
 
 Like ViteHub Content, `prefersType` treats commas and semicolons as separators even inside quoted parameter values. A comma inside a quoted value can make part of that value count as a separate media range.
 
