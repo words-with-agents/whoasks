@@ -159,6 +159,14 @@ describe("handle", () => {
     expect(converter).not.toHaveBeenCalled();
   });
 
+  it("returns HEAD before the cached HTML is read", async () => {
+    const cached = html();
+    const request = get("/guide", "text/markdown", { method: "HEAD" });
+    const response = await core({ convert }).handle(request, () => cached.clone());
+    expect(response.body).toBeNull();
+    expect(await cached.text()).toBe("<h1>Guide</h1>");
+  });
+
   it("passes HTML through with convert: false", async () => {
     const site = whoasks({ convert: false });
     const response = await site.handle(get("/guide.md"), page);

@@ -124,8 +124,10 @@ async function toMarkdown(response: Response, picked: Ask, request: Request, con
   const headers = new Headers(response.headers);
   for (const name of ["content-length", "content-encoding", "etag"]) headers.delete(name);
   let markdown: string | undefined;
-  if (request.method === "HEAD") await response.body?.cancel();
-  else if (response.body)
+  if (request.method === "HEAD") {
+    // Cancelling a clone can wait until the cached original is read.
+    void response.body?.cancel().catch(() => undefined);
+  } else if (response.body)
     markdown = await convert(await response.text(), { request, url: picked.url });
   return shape(markdown, picked, { status: response.status, headers });
 }
