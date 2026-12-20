@@ -123,7 +123,12 @@ function shape(value: unknown, picked: Ask, init?: ResponseInit): Response {
 async function toMarkdown(response: Response, picked: Ask, request: Request, convert: Convert) {
   const headers = new Headers(response.headers);
   for (const name of ["content-length", "content-encoding", "etag"]) headers.delete(name);
-  const markdown = await convert(await response.text(), { request, url: picked.url });
+  let markdown: string | undefined;
+  if (request.method === "HEAD") {
+    // Cancelling a clone can wait until the cached original is read.
+    void response.body?.cancel().catch(() => undefined);
+  } else if (response.body)
+    markdown = await convert(await response.text(), { request, url: picked.url });
   return shape(markdown, picked, { status: response.status, headers });
 }
 

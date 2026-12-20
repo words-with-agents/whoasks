@@ -138,6 +138,35 @@ describe("handle", () => {
     expect(response.headers.get("x-app")).toBe("1");
   });
 
+  it.each([
+    ["GET", 204],
+    ["GET", 205],
+    ["GET", 304],
+    ["HEAD", 200],
+  ] as const)("keeps %s %i bodyless when Markdown is picked", async (method, status) => {
+    const converter = vi.fn(convert);
+    const request = get("/guide", "text/markdown", { method });
+    const upstream = new Response(method === "HEAD" ? "<h1>Guide</h1>" : null, {
+      status,
+      headers: { "content-type": "text/html", vary: "Cookie" },
+    });
+    const response = await core({ convert: converter }).handle(request, () => upstream);
+    if (method === "HEAD") expect(upstream.bodyUsed).toBe(true);
+    expect(response.status).toBe(status);
+    expect(response.body).toBeNull();
+    expect(response.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
+    expect(response.headers.get("vary")).toBe("Cookie, Accept");
+    expect(converter).not.toHaveBeenCalled();
+  });
+
+  it("returns HEAD before the cached HTML is read", async () => {
+    const cached = html();
+    const request = get("/guide", "text/markdown", { method: "HEAD" });
+    const response = await core({ convert }).handle(request, () => cached.clone());
+    expect(response.body).toBeNull();
+    expect(await cached.text()).toBe("<h1>Guide</h1>");
+  });
+
   it("passes HTML through with convert: false", async () => {
     const site = whoasks({ convert: false });
     const response = await site.handle(get("/guide.md"), page);

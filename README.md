@@ -76,7 +76,7 @@ site.forms; // the merged forms
 
 - `ask` reads the URL and headers and returns the pick. It is synchronous.
 - `respond` is for one route. The keys are the offers and the first key is the default. A function value runs only when its form is picked. A string is the body, a `Response` keeps its status and headers, and anything else goes through `JSON.stringify`. With an `html` key and no `markdown` key, it offers `markdown` made from the HTML.
-- `handle` wraps a whole app. A method other than GET or HEAD goes to `next` untouched. A 2xx response in any type of the picked form (from `respond`) passes as a copy with `Vary` added.
+- `handle` wraps a whole app. A method other than GET or HEAD goes to `next` untouched. A 2xx response already in the picked form passes through with `Vary`. For HEAD or an HTML response with no body, Markdown conversion sets the headers and skips the converter.
 
 The types are `Layer`, `WhoAsks`, `Ask`, `Form`, `Render`, `RenderContext` and `Convert`.
 

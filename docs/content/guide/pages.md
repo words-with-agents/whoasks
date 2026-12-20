@@ -116,7 +116,7 @@ GET /notes.md  accept: */*
 
 ## Caching and headers
 
-Converted responses keep the status and headers except `content-length`, `content-encoding`, and `etag`. They set `Content-Type` to the picked type (usually `text/markdown; charset=utf-8`) and add `Vary: Accept`. A response that already has `Vary` keeps it, and a name is not added twice whatever its case: `Vary: Cookie, accept` stays as it is. See [Response headers](/reference/api#response-headers).
+Converted responses keep the status and headers except `content-length`, `content-encoding`, and `etag`. They set `Content-Type` to the picked type (usually `text/markdown; charset=utf-8`) and add `Vary: Accept`. HEAD and bodyless responses get these headers without running the converter. Existing `Vary` names stay unique regardless of case, so `Vary: Cookie, accept` stays as it is. See [Response headers](/reference/api#response-headers).
 
 ## Related
 
