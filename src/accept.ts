@@ -1,3 +1,5 @@
+import { scanTo } from "./scan.ts";
+
 /** One media range from `Accept`, such as `text/*;q=0.5`. Parameters other than q are dropped. */
 export interface MediaRange {
   /** Lowercase: 'text/html', 'text/*' or '*\/*'. */
@@ -70,40 +72,32 @@ export function parseAccept(header: string | null | undefined): MediaRange[] {
   for (let pos = 0; pos <= len;) {
     let comma = masked.indexOf(",", pos);
     if (comma === -1) comma = len;
-    const semi = masked.indexOf(";", pos);
-    const typeLimit = semi !== -1 && semi < comma ? semi : comma;
+    const typeLimit = scanTo(masked, pos, comma, ";");
 
     const tStart = skipWs(masked, pos, typeLimit);
     const tEnd = trimEndWs(masked, tStart, typeLimit);
     if (tStart < tEnd) {
-      const slash = masked.indexOf("/", tStart);
+      const slash = scanTo(masked, tStart, tEnd, "/");
       if (slash > tStart && slash + 1 < tEnd) {
-        const nextSlash = masked.indexOf("/", slash + 1);
-        if (
-          (nextSlash === -1 || nextSlash >= tEnd) &&
-          isToken(masked, tStart, slash) &&
-          isToken(masked, slash + 1, tEnd)
-        ) {
+        if (isToken(masked, tStart, slash) && isToken(masked, slash + 1, tEnd)) {
           const isWildMain = slash - tStart === 1 && masked.charCodeAt(tStart) === 42;
           const isWildSub = tEnd - (slash + 1) === 1 && masked.charCodeAt(slash + 1) === 42;
           if (!isWildMain || isWildSub) {
             let q = 1;
             if (typeLimit < comma) {
               for (let p = typeLimit + 1; p < comma;) {
-                let nextSemi = masked.indexOf(";", p);
-                if (nextSemi === -1 || nextSemi > comma) nextSemi = comma;
-                const eq = masked.indexOf("=", p);
-                const nameLimit = eq !== -1 && eq < nextSemi ? eq : nextSemi;
+                const nextSemi = scanTo(masked, p, comma, ";");
+                const nameLimit = scanTo(masked, p, nextSemi, "=");
                 const nStart = skipWs(masked, p, nameLimit);
                 const nEnd = trimEndWs(masked, nStart, nameLimit);
                 if (nEnd - nStart === 1 && (masked.charCodeAt(nStart) | 32) === 113) {
                   q =
-                    eq === -1 || eq >= nextSemi
+                    nameLimit === nextSemi
                       ? -1
                       : parseQ(
                           masked,
-                          skipWs(masked, eq + 1, nextSemi),
-                          trimEndWs(masked, eq + 1, nextSemi),
+                          skipWs(masked, nameLimit + 1, nextSemi),
+                          trimEndWs(masked, nameLimit + 1, nextSemi),
                         );
                   break;
                 }

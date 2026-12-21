@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Modified from ViteHub Content to compare two caller-supplied types. See NOTICE.
 
-// Standalone: no import, so `whoasks/preference` loads as one file. It does not share `accept.ts`, which
-// drops a range with a malformed q and ignores parameters; this one reads such a q as 1 and matches `charset`.
+import { scanTo } from "./scan.ts";
 
 function skipWs(text: string, at: number, end: number): number {
   while (at < end && text.charCodeAt(at) <= 32) at += 1;
@@ -75,8 +74,7 @@ export function prefersType(accept: string | null, preferred: string, fallback: 
   for (let pos = 0; pos <= len;) {
     let comma = accept.indexOf(",", pos);
     if (comma === -1) comma = len;
-    const semi = accept.indexOf(";", pos);
-    const typeLimit = semi !== -1 && semi < comma ? semi : comma;
+    const typeLimit = scanTo(accept, pos, comma, ";");
     const tStart = skipWs(accept, pos, typeLimit);
     const tEnd = trimEndWs(accept, tStart, typeLimit);
     if (tStart < tEnd) {
@@ -100,20 +98,18 @@ export function prefersType(accept: string | null, preferred: string, fallback: 
 
       if (spec1 || spec2) {
         let q = 1;
-        let hasParam = 0;
+        let utf8: boolean | undefined;
         let incompatible = false;
         if (typeLimit < comma) {
           for (let p = typeLimit + 1; p < comma;) {
-            let nextSemi = accept.indexOf(";", p);
-            if (nextSemi === -1 || nextSemi > comma) nextSemi = comma;
-            const eq = accept.indexOf("=", p);
-            const nameLimit = eq !== -1 && eq < nextSemi ? eq : nextSemi;
+            const nextSemi = scanTo(accept, p, comma, ";");
+            const nameLimit = scanTo(accept, p, nextSemi, "=");
             const kStart = skipWs(accept, p, nameLimit);
             const kEnd = trimEndWs(accept, kStart, nameLimit);
             if (kStart < kEnd) {
-              let vStart = eq !== -1 && eq < nextSemi ? skipWs(accept, eq + 1, nextSemi) : nextSemi;
-              let vEnd =
-                eq !== -1 && eq < nextSemi ? trimEndWs(accept, vStart, nextSemi) : nextSemi;
+              let vStart =
+                nameLimit < nextSemi ? skipWs(accept, nameLimit + 1, nextSemi) : nextSemi;
+              let vEnd = nameLimit < nextSemi ? trimEndWs(accept, vStart, nextSemi) : nextSemi;
               if (
                 vEnd - vStart >= 2 &&
                 accept.charCodeAt(vStart) === 34 &&
@@ -128,12 +124,8 @@ export function prefersType(accept: string | null, preferred: string, fallback: 
                 if (!Number.isNaN(parsed)) q = parsed < 0 ? 0 : parsed > 1 ? 1 : parsed;
                 break;
               }
-              // Both types of a comparison are sent as UTF-8, so any other parameter value does not apply.
-              if (
-                eqLower(accept, kStart, kEnd, "charset") &&
-                eqLower(accept, vStart, vEnd, "utf-8")
-              ) {
-                hasParam = 1;
+              if (eqLower(accept, kStart, kEnd, "charset")) {
+                utf8 = eqLower(accept, vStart, vEnd, "utf-8");
               } else {
                 incompatible = true;
               }
@@ -141,7 +133,8 @@ export function prefersType(accept: string | null, preferred: string, fallback: 
             p = nextSemi + 1;
           }
         }
-        if (!incompatible) {
+        if (!incompatible && utf8 !== false) {
+          const hasParam = utf8 ? 1 : 0;
           if (spec1) {
             const rank = spec1 * 2 + hasParam;
             if (rank > firstRank || (rank === firstRank && q > firstQ)) {
