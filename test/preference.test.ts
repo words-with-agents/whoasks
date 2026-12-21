@@ -7,6 +7,13 @@ import { prefersType } from "../src/preference.ts";
 const markdown = (accept: string | null) => prefersType(accept, "text/markdown", "text/html");
 
 describe("prefersType", () => {
+  it("uses the last charset before q without clearing unsupported parameters", () => {
+    expect(markdown("text/markdown;charset=latin1;charset=utf-8,text/html")).toBe(true);
+    expect(markdown("text/markdown;charset=utf-8;charset=latin1,text/html")).toBe(false);
+    expect(markdown("text/markdown;level=1;charset=utf-8,text/html")).toBe(false);
+    expect(markdown("text/markdown;charset=latin1;q=1;charset=utf-8,text/html")).toBe(false);
+  });
+
   describe("parity with ViteHub's acceptsMarkdown", () => {
     it("reads Accept quality values", () => {
       expect(markdown("text/markdown")).toBe(true);

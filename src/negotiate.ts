@@ -112,7 +112,9 @@ function twin(url: URL, forms: Forms, offers: readonly string[]): Override | und
 
 /** `?format=` takes a form's name or its ext without the dot. Any other value is left for the app. */
 function query(url: URL, forms: Forms, offers: readonly string[]): Override | undefined {
+  if (!url.search) return undefined;
   const format = url.searchParams.get("format");
+  if (format === null) return undefined;
   const form = offers.find((name) => format === name || format === forms[name]?.ext?.slice(1));
   if (!form) return undefined;
   const canonical = new URL(url);
