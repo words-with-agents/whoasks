@@ -4,67 +4,46 @@
 // Standalone: no import, so `whoasks/preference` loads as one file. It does not share `accept.ts`, which
 // drops a range with a malformed q and ignores parameters; this one reads such a q as 1 and matches `charset`.
 
-interface Entry {
-  type: string;
-  params: Record<string, string>;
-  q: number;
+function skipWs(text: string, at: number, end: number): number {
+  while (at < end && text.charCodeAt(at) <= 32) at += 1;
+  return at;
 }
 
-interface Match {
-  q: number;
-  specificity: number;
-  index: number;
+function trimEndWs(text: string, start: number, end: number): number {
+  while (end > start && text.charCodeAt(end - 1) <= 32) end -= 1;
+  return end;
 }
 
-// Both types of a comparison are sent as UTF-8, so a range with any other parameter value does not apply.
-const served: Readonly<Record<string, string>> = { charset: "utf-8" };
-
-function parse(accept: string | null): Entry[] {
-  if (!accept) return [];
-  const entries: Entry[] = [];
-  for (const part of accept.split(",")) {
-    const [range, ...rest] = part.trim().split(";");
-    const type = range?.trim().toLowerCase();
-    if (!type) continue;
-    let q = 1;
-    const params: Record<string, string> = {};
-    for (const param of rest) {
-      const [rawKey, ...value] = param.split("=");
-      const key = rawKey?.trim().toLowerCase();
-      const text = value
-        .join("=")
-        .trim()
-        .replace(/^"(.*)"$/, "$1");
-      if (!key) continue;
-      if (key === "q") {
-        // A q that is not a number leaves q at 1. Parameters after q are accept-ext, not media type parameters.
-        const parsed = Number.parseFloat(text);
-        if (!Number.isNaN(parsed)) q = Math.min(Math.max(parsed, 0), 1);
-        break;
-      }
-      params[key] = key === "charset" ? text.toLowerCase() : text;
-    }
-    entries.push({ type, params, q });
+function eqLower(text: string, start: number, end: number, target: string): boolean {
+  if (end - start !== target.length) return false;
+  for (let i = 0; i < target.length; i += 1) {
+    let c = text.charCodeAt(start + i);
+    if (c >= 65 && c <= 90) c |= 32;
+    if (c !== target.charCodeAt(i)) return false;
   }
-  return entries;
+  return true;
 }
 
-/** The best range for `target`: a parameter-free range ranks below one with a parameter, then q breaks ties, then the first listed. */
-function match(entries: readonly Entry[], target: string): Match {
-  const group = target.split("/")[0];
-  let best = { q: 0, rank: 0, specificity: 0, index: Infinity };
-  for (const [index, entry] of entries.entries()) {
-    const keys = Object.keys(entry.params);
-    if (keys.some((key) => served[key] !== entry.params[key])) continue;
-    const specificity =
-      entry.type === target ? 3 : entry.type === `${group}/*` ? 2 : entry.type === "*/*" ? 1 : 0;
-    if (!specificity) continue;
-    const rank = specificity * 2 + (keys.length ? 1 : 0);
-    if (rank > best.rank || (rank === best.rank && entry.q > best.q)) {
-      best = { q: entry.q, rank, specificity, index };
-    }
+function eqWildcard(
+  text: string,
+  start: number,
+  end: number,
+  target: string,
+  slash: number,
+): boolean {
+  if (
+    end - start !== slash + 2 ||
+    text.charCodeAt(start + slash) !== 47 ||
+    text.charCodeAt(start + slash + 1) !== 42
+  ) {
+    return false;
   }
-  return { q: best.q, specificity: best.specificity, index: best.index };
+  for (let i = 0; i < slash; i += 1) {
+    let c = text.charCodeAt(start + i);
+    if (c >= 65 && c <= 90) c |= 32;
+    if (c !== target.charCodeAt(i)) return false;
+  }
+  return true;
 }
 
 /**
@@ -77,15 +56,121 @@ function match(entries: readonly Entry[], target: string): Match {
  * representations outside a `whoasks` route, such as a page that serves HTML or Markdown from one URL.
  */
 export function prefersType(accept: string | null, preferred: string, fallback: string): boolean {
-  const entries = parse(accept);
-  const first = match(entries, preferred);
-  const second = match(entries, fallback);
-  if (!entries.some((entry) => entry.type === preferred)) return second.q === 0 && first.q > 0;
-  if (first.q !== second.q) return first.q > second.q;
+  if (!accept) return false;
+  const len = accept.length;
+  const prefSlash = preferred.indexOf("/");
+  const fallSlash = fallback.indexOf("/");
+
+  let sawPreferred = false;
+  let firstQ = 0;
+  let firstRank = 0;
+  let firstSpec = 0;
+  let firstIndex = Infinity;
+  let secondQ = 0;
+  let secondRank = 0;
+  let secondSpec = 0;
+  let secondIndex = Infinity;
+  let index = 0;
+
+  for (let pos = 0; pos <= len;) {
+    let comma = accept.indexOf(",", pos);
+    if (comma === -1) comma = len;
+    const semi = accept.indexOf(";", pos);
+    const typeLimit = semi !== -1 && semi < comma ? semi : comma;
+    const tStart = skipWs(accept, pos, typeLimit);
+    const tEnd = trimEndWs(accept, tStart, typeLimit);
+    if (tStart < tEnd) {
+      const isPref = eqLower(accept, tStart, tEnd, preferred);
+      if (isPref) sawPreferred = true;
+      const isAny = !isPref && eqLower(accept, tStart, tEnd, "*/*");
+      const spec1 = isPref
+        ? 3
+        : prefSlash > 0 && eqWildcard(accept, tStart, tEnd, preferred, prefSlash)
+          ? 2
+          : isAny
+            ? 1
+            : 0;
+      const spec2 = eqLower(accept, tStart, tEnd, fallback)
+        ? 3
+        : fallSlash > 0 && eqWildcard(accept, tStart, tEnd, fallback, fallSlash)
+          ? 2
+          : isAny
+            ? 1
+            : 0;
+
+      if (spec1 || spec2) {
+        let q = 1;
+        let hasParam = 0;
+        let incompatible = false;
+        if (typeLimit < comma) {
+          for (let p = typeLimit + 1; p < comma;) {
+            let nextSemi = accept.indexOf(";", p);
+            if (nextSemi === -1 || nextSemi > comma) nextSemi = comma;
+            const eq = accept.indexOf("=", p);
+            const nameLimit = eq !== -1 && eq < nextSemi ? eq : nextSemi;
+            const kStart = skipWs(accept, p, nameLimit);
+            const kEnd = trimEndWs(accept, kStart, nameLimit);
+            if (kStart < kEnd) {
+              let vStart = eq !== -1 && eq < nextSemi ? skipWs(accept, eq + 1, nextSemi) : nextSemi;
+              let vEnd =
+                eq !== -1 && eq < nextSemi ? trimEndWs(accept, vStart, nextSemi) : nextSemi;
+              if (
+                vEnd - vStart >= 2 &&
+                accept.charCodeAt(vStart) === 34 &&
+                accept.charCodeAt(vEnd - 1) === 34
+              ) {
+                vStart += 1;
+                vEnd -= 1;
+              }
+              if (kEnd - kStart === 1 && (accept.charCodeAt(kStart) | 32) === 113) {
+                // A q that is not a number leaves q at 1. Parameters after q are accept-ext, not media type parameters.
+                const parsed = Number.parseFloat(accept.slice(vStart, vEnd));
+                if (!Number.isNaN(parsed)) q = parsed < 0 ? 0 : parsed > 1 ? 1 : parsed;
+                break;
+              }
+              // Both types of a comparison are sent as UTF-8, so any other parameter value does not apply.
+              if (
+                eqLower(accept, kStart, kEnd, "charset") &&
+                eqLower(accept, vStart, vEnd, "utf-8")
+              ) {
+                hasParam = 1;
+              } else {
+                incompatible = true;
+              }
+            }
+            p = nextSemi + 1;
+          }
+        }
+        if (!incompatible) {
+          if (spec1) {
+            const rank = spec1 * 2 + hasParam;
+            if (rank > firstRank || (rank === firstRank && q > firstQ)) {
+              firstQ = q;
+              firstRank = rank;
+              firstSpec = spec1;
+              firstIndex = index;
+            }
+          }
+          if (spec2) {
+            const rank = spec2 * 2 + hasParam;
+            if (rank > secondRank || (rank === secondRank && q > secondQ)) {
+              secondQ = q;
+              secondRank = rank;
+              secondSpec = spec2;
+              secondIndex = index;
+            }
+          }
+        }
+      }
+      index += 1;
+    }
+    if (comma === len) break;
+    pos = comma + 1;
+  }
+
+  if (!sawPreferred) return secondQ === 0 && firstQ > 0;
+  if (firstQ !== secondQ) return firstQ > secondQ;
   return (
-    first.q > 0 &&
-    (first.specificity !== second.specificity
-      ? first.specificity > second.specificity
-      : first.index < second.index)
+    firstQ > 0 && (firstSpec !== secondSpec ? firstSpec > secondSpec : firstIndex < secondIndex)
   );
 }
