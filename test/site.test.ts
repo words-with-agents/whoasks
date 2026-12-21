@@ -261,6 +261,25 @@ describe("handle", () => {
     expect(next).not.toHaveBeenCalled();
   });
 
+  it("cancels the app stream and rejects an in-flight next() when a renderer finishes first", async () => {
+    const cancel = vi.fn();
+    const upstream = Promise.withResolvers<Response>();
+    let pending: Promise<Response> | undefined;
+    const site = core({
+      render: {
+        markdown(ctx) {
+          pending = ctx.next();
+          return new Response("fallback", { headers: { "content-type": "text/markdown" } });
+        },
+      },
+    });
+    const response = await site.handle(get("/guide.md"), () => upstream.promise);
+    expect(await response.text()).toBe("fallback");
+    upstream.resolve(new Response(new ReadableStream({ cancel })));
+    await expect(pending).rejects.toThrow("The renderer response has closed");
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
   it("releases the app stream when a renderer fails after checking the page", async () => {
     const cancel = vi.fn();
     const site = core({
