@@ -84,12 +84,17 @@ export function whoasks(...layers: Layer[]): WhoAsks {
       const answer = () => (app ??= Promise.resolve(next(canonical)));
       let finished = false;
       let clones: WeakSet<ReadableStream> | undefined;
+      const assertOpen = () => {
+        if (finished) throw new TypeError("The renderer response has closed");
+      };
       const ctx: RenderContext = {
         request,
         ask: picked,
         async next() {
-          if (finished) throw new TypeError("The renderer response has closed");
-          const copy = (await answer()).clone();
+          assertOpen();
+          const page = await answer();
+          assertOpen();
+          const copy = page.clone();
           if (copy.body) (clones ??= new WeakSet()).add(copy.body);
           return copy;
         },
