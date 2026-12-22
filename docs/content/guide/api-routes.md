@@ -49,10 +49,11 @@ export async function route(request: Request): Promise<Response> {
 }
 ```
 
-In h3, pass `event.req`. Plain `curl` and Codex get `application/json`, Claude Code and Cursor get `text/markdown; charset=utf-8`, and `Accept: text/plain` gets the same text as `text/plain; charset=utf-8`.
+In h3, pass `event.req`. Plain `curl` and Codex get JSON. An unsupported type such as `text/html` or `application/xml` falls back to the first key, also JSON here. Either command gives the same response.
 
 ```sh
 curl -i 'http://localhost:3000/api/validate?url=https://a.dev'
+curl -i -H 'Accept: text/html' 'http://localhost:3000/api/validate?url=https://a.dev'
 ```
 
 ```text
@@ -63,8 +64,11 @@ vary: Accept
 {"ok":false,"url":"https://a.dev","errors":[{"code":"E1","message":"Missing title","fix":"Add a <title>"}]}
 ```
 
+Claude Code and Cursor get Markdown. You can request it by header or query:
+
 ```sh
 curl -i -H 'Accept: text/markdown' 'http://localhost:3000/api/validate?url=https://a.dev'
+curl -i 'http://localhost:3000/api/validate?url=https://a.dev&format=md'
 ```
 
 ```text
@@ -75,6 +79,8 @@ vary: Accept
 failed validate 1 errors, https://a.dev
 error E1 Missing title. fix: Add a <title>
 ```
+
+`text/plain` keeps the Markdown body and changes the content type:
 
 ```sh
 curl -i -H 'Accept: text/plain' 'http://localhost:3000/api/validate?url=https://a.dev'
@@ -89,48 +95,15 @@ failed validate 1 errors, https://a.dev
 error E1 Missing title. fix: Add a <title>
 ```
 
-Both `Accept: text/html` and `Accept: application/xml` get the first key:
-
-```sh
-curl -i -H 'Accept: text/html' 'http://localhost:3000/api/validate?url=https://a.dev'
-```
-
-```text
-HTTP 200
-content-type: application/json
-vary: Accept
-
-{"ok":false,"url":"https://a.dev","errors":[{"code":"E1","message":"Missing title","fix":"Add a <title>"}]}
-```
-
-```sh
-curl -i 'http://localhost:3000/api/validate?url=https://a.dev&format=md'
-```
-
-```text
-HTTP 200
-content-type: text/markdown; charset=utf-8
-vary: Accept
-
-failed validate 1 errors, https://a.dev
-error E1 Missing title. fix: Add a <title>
-```
-
 ## Key order and defaults
 
-The keys of `renders` are form names (`html`, `markdown`, `json`, or custom forms) in offer order. The first key is the default for `*/*`. Putting `markdown` first answers `*/*` with Markdown.
+Offer forms (`html`, `markdown`, `json` or custom names) in order. For `Accept: */*`, the first key in `renders` wins. To make plain `curl` return the Markdown response above, swap the keys in `validate.ts`:
 
-```sh
-curl -i 'http://localhost:3000/api/validate?url=https://a.dev'
-```
-
-```text
-HTTP 200
-content-type: text/markdown; charset=utf-8
-vary: Accept
-
-failed validate 1 errors, https://a.dev
-error E1 Missing title. fix: Add a <title>
+```ts
+return site.respond(request, {
+  markdown: () => agentText(result),
+  json: result,
+});
 ```
 
 Functions may be async and run only when picked. See [WhoAsks](/reference/api#whoasks) for value rules and [Errors](/reference/api#errors) for unknown keys.
@@ -252,19 +225,10 @@ text/plain
 
 By default, an unallowed `Accept` gets the first key (`200`). With `strict: true`, `respond` returns `406` (`text/plain; charset=utf-8`, `Vary: Accept`, ignoring `init`), listing the offered types without running `renders`. `strict` applies only to `respond`; `handle` never refuses.
 
-Calling strict `respond` directly with `/api/validate.md` and `Accept: text/html` returns `406`. Behind `handle` (or `whoasks/h3`), `handle` rewrites `Accept` to `text/markdown, text/html;q=0.9`, so `respond` returns `200`.
+Calling strict `respond` directly with `/api/validate.md` and `Accept: text/html` returns `406`. Behind `handle` (or `whoasks/h3`), `handle` rewrites `Accept` to `text/markdown, text/html;q=0.9`, so `respond` returns the [Markdown response](#answer-one-route) (`200`).
 
 ```sh
 curl -i -H 'Accept: text/html' 'http://localhost:3000/api/validate.md?url=https://a.dev'
-```
-
-```text
-HTTP 200
-content-type: text/markdown; charset=utf-8
-vary: Accept
-
-failed validate 1 errors, https://a.dev
-error E1 Missing title. fix: Add a <title>
 ```
 
 ## Behind handle
