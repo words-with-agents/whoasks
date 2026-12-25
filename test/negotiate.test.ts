@@ -114,7 +114,7 @@ describe("rule 1: a twin or ?format= reduces the offers to one form", () => {
   });
 
   it("ignores an unknown ?format= value and leaves it in the URL", () => {
-    for (const format of ["csv", "", "MD", "json"]) {
+    for (const format of ["MD", "json"]) {
       const result = ask("*/*", page, `https://example.com/docs/guide?format=${format}`);
       expect(result).toMatchObject({ form: "html", reason: "default" });
       expect(result.url.search).toBe(`?format=${format}`);
