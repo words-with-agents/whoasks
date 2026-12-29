@@ -30,7 +30,7 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter whoasks install --frozen-lockfile
       - name: Build
         run: pnpm build
       # The preview, the release and the smoke job pack this build instead of building again.
@@ -73,12 +73,11 @@ jobs:
           persist-credentials: false
           ref: ${{ inputs.ref || github.sha }}
       - run: corepack enable
-      # Install on the repository's Node: the docs package's `nuxt prepare` needs Node 24.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter whoasks install --frozen-lockfile
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ matrix.node }}
