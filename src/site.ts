@@ -61,21 +61,26 @@ export function whoasks(...layers: Layer[]): WhoAsks {
         return run(request, () => (typeof render === "function" ? render() : render));
       };
       if (derive && picked.form === "markdown") {
-        const page = shape(await value("html"), { ...picked, type: "text/html" }, init);
+        const page = shape(
+          received(request, await value("html")),
+          { ...picked, type: "text/html" },
+          init,
+        );
         return toMarkdown(page, picked, request, convert);
       }
-      return shape(await value(picked.form), picked, init);
+      return shape(received(request, await value(picked.form)), picked, init);
     },
 
     async handle(request, next) {
       request.signal.throwIfAborted();
       if (request.method !== "GET" && request.method !== "HEAD")
-        return run(request, () => next(request));
+        return received(request, await run(request, () => next(request)));
       const picked = ask(request);
       // Rule 7: an HTML response that passes through names what its pick depended on.
       const pass = (response: Response) =>
         isHtml(response) ? withVary(response, picked.vary) : response;
-      if (picked.form === "html") return pass(await run(request, () => next(request)));
+      if (picked.form === "html")
+        return pass(received(request, await run(request, () => next(request))));
 
       let canonical = request;
       if (picked.url.href !== request.url) {
@@ -95,7 +100,7 @@ export function whoasks(...layers: Layer[]): WhoAsks {
         ask: picked,
         async next() {
           assertOpen();
-          const page = await answer();
+          const page = received(request, await answer());
           assertOpen();
           const copy = page.clone();
           if (copy.body) (clones ??= new WeakSet()).add(copy.body);
@@ -112,7 +117,7 @@ export function whoasks(...layers: Layer[]): WhoAsks {
       };
       try {
         for (const render of renderers[picked.form] ?? []) {
-          const body = await run(request, () => render(ctx));
+          const body = received(request, await run(request, () => render(ctx)));
           if (body != null) {
             const rendered = shape(body, picked);
             // A custom stream can still call next() from pull() after render returns.
@@ -128,7 +133,7 @@ export function whoasks(...layers: Layer[]): WhoAsks {
         throw error;
       }
 
-      const response = await answer();
+      const response = received(request, await answer());
       // Already in the picked form, such as a route that `respond`s.
       if (response.ok && forms[picked.form]?.types.includes(mediaType(response))) {
         return withVary(response, picked.vary);
@@ -138,7 +143,7 @@ export function whoasks(...layers: Layer[]): WhoAsks {
       if (twin && !(isHtml(response) && response.ok)) {
         let file: Response | undefined;
         try {
-          file = await run(request, () => next(request));
+          file = received(request, await run(request, () => next(request)));
           return pass(file);
         } finally {
           discardBody(response, file);
@@ -150,6 +155,13 @@ export function whoasks(...layers: Layer[]): WhoAsks {
       return pass(response);
     },
   };
+}
+
+// An abort can land between the task settling and its caller resuming.
+function received<T>({ signal }: Request, value: T): T {
+  if (signal.aborted && value instanceof Response) discardBody(value);
+  signal.throwIfAborted();
+  return value;
 }
 
 async function run<T>({ signal }: Request, start: () => T | Promise<T>): Promise<T> {
@@ -165,10 +177,7 @@ async function run<T>({ signal }: Request, start: () => T | Promise<T>): Promise
       if (signal.aborted && value instanceof Response) discardBody(value);
       resolve(value);
     }, reject);
-    const result = await promise;
-    if (signal.aborted && result instanceof Response) discardBody(result);
-    signal.throwIfAborted();
-    return result;
+    return await promise;
   } finally {
     signal.removeEventListener("abort", abort);
   }
@@ -269,8 +278,12 @@ async function toMarkdown(response: Response, picked: Ask, request: Request, con
   if (request.method === "HEAD") {
     discardBody(response);
   } else if (response.body) {
+    if (response.bodyUsed) throw new TypeError("HTML response body already used");
     const html = await readHtml(response.body, request.signal);
-    markdown = await run(request, () => convert(html, { request, url: picked.url }));
+    markdown = received(
+      request,
+      await run(request, () => convert(html, { request, url: picked.url })),
+    );
   }
   return shape(markdown, picked, { status: response.status, headers });
 }

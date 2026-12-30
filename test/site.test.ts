@@ -32,11 +32,22 @@ describe("cancelled requests", () => {
     expect(body.locked).toBe(false);
   });
 
-  it("discards a response if the request aborts just after rendering", async () => {
+  it("rejects partially consumed HTML instead of converting the remaining bytes", async () => {
+    const response = html();
+    const reader = response.body!.getReader();
+    await reader.read();
+    reader.releaseLock();
+    await expect(core({ convert }).handle(get("/guide.md"), () => response)).rejects.toThrow(
+      TypeError,
+    );
+  });
+
+  it.each([0, 1])("discards a response on abort after %i extra microtasks", async (delay) => {
     const controller = new AbortController();
     const cancel = vi.fn();
     const request = get("/guide", undefined, { signal: controller.signal });
     const result = core().handle(request, () => new Response(new ReadableStream({ cancel })));
+    if (delay) await Promise.resolve();
     queueMicrotask(() => controller.abort());
     await Promise.resolve();
     await expect(result).rejects.toBe(controller.signal.reason);
