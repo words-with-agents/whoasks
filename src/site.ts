@@ -49,15 +49,16 @@ export function whoasks(...layers: Layer[]): WhoAsks {
     ask,
 
     async respond(request, renders, init) {
+      request.signal.throwIfAborted();
       const offers = Object.keys(renders);
       const derive = convert !== false && offers.includes("html") && !offers.includes("markdown");
       if (derive) offers.push("markdown");
       const picked = ask(request, offers);
       if (strict && !picked.acceptable) return refuse(picked, offers);
 
-      const value = async (form: string): Promise<unknown> => {
+      const value = (form: string): Promise<unknown> => {
         const render = renders[form];
-        return typeof render === "function" ? render() : render;
+        return run(request, () => (typeof render === "function" ? render() : render));
       };
       if (derive && picked.form === "markdown") {
         const page = shape(await value("html"), { ...picked, type: "text/html" }, init);
@@ -67,12 +68,14 @@ export function whoasks(...layers: Layer[]): WhoAsks {
     },
 
     async handle(request, next) {
-      if (request.method !== "GET" && request.method !== "HEAD") return next(request);
+      request.signal.throwIfAborted();
+      if (request.method !== "GET" && request.method !== "HEAD")
+        return run(request, () => next(request));
       const picked = ask(request);
       // Rule 7: an HTML response that passes through names what its pick depended on.
       const pass = (response: Response) =>
         isHtml(response) ? withVary(response, picked.vary) : response;
-      if (picked.form === "html") return pass(await next(request));
+      if (picked.form === "html") return pass(await run(request, () => next(request)));
 
       let canonical = request;
       if (picked.url.href !== request.url) {
@@ -81,7 +84,7 @@ export function whoasks(...layers: Layer[]): WhoAsks {
         canonical.headers.set("accept", `${picked.type}, text/html;q=0.9`);
       }
       let app: Promise<Response> | undefined;
-      const answer = () => (app ??= Promise.resolve(next(canonical)));
+      const answer = () => (app ??= run(request, () => next(canonical)));
       let finished = false;
       let clones: WeakSet<ReadableStream> | undefined;
       const assertOpen = () => {
@@ -109,7 +112,7 @@ export function whoasks(...layers: Layer[]): WhoAsks {
       };
       try {
         for (const render of renderers[picked.form] ?? []) {
-          const body = await render(ctx);
+          const body = await run(request, () => render(ctx));
           if (body != null) {
             const rendered = shape(body, picked);
             // A custom stream can still call next() from pull() after render returns.
@@ -135,7 +138,7 @@ export function whoasks(...layers: Layer[]): WhoAsks {
       if (twin && !(isHtml(response) && response.ok)) {
         let file: Response | undefined;
         try {
-          file = await next(request);
+          file = await run(request, () => next(request));
           return pass(file);
         } finally {
           discardBody(response, file);
@@ -147,6 +150,25 @@ export function whoasks(...layers: Layer[]): WhoAsks {
       return pass(response);
     },
   };
+}
+
+async function run<T>({ signal }: Request, start: () => T | Promise<T>): Promise<T> {
+  signal.throwIfAborted();
+  const task = Promise.resolve(start());
+  const { promise, resolve, reject } = Promise.withResolvers<T>();
+  const abort = () => reject(signal.reason);
+  if (signal.aborted) abort();
+  else signal.addEventListener("abort", abort, { once: true });
+  try {
+    void task.then((value) => {
+      // The app or renderer may ignore the signal and still return a stream.
+      if (signal.aborted && value instanceof Response) discardBody(value);
+      resolve(value);
+    }, reject);
+    return await promise;
+  } finally {
+    signal.removeEventListener("abort", abort);
+  }
 }
 
 /** A body in the picked form: a string as is, a Response with its status and headers, anything else as JSON. */
@@ -222,8 +244,10 @@ async function toMarkdown(response: Response, picked: Ask, request: Request, con
   let markdown: string | undefined;
   if (request.method === "HEAD") {
     discardBody(response);
-  } else if (response.body)
-    markdown = await convert(await response.text(), { request, url: picked.url });
+  } else if (response.body) {
+    const html = await run(request, () => response.text());
+    markdown = await run(request, () => convert(html, { request, url: picked.url }));
+  }
   return shape(markdown, picked, { status: response.status, headers });
 }
 
