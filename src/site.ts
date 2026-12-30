@@ -165,7 +165,10 @@ async function run<T>({ signal }: Request, start: () => T | Promise<T>): Promise
       if (signal.aborted && value instanceof Response) discardBody(value);
       resolve(value);
     }, reject);
-    return await promise;
+    const result = await promise;
+    if (signal.aborted && result instanceof Response) discardBody(result);
+    signal.throwIfAborted();
+    return result;
   } finally {
     signal.removeEventListener("abort", abort);
   }
@@ -237,6 +240,27 @@ function discardBody(response: Response, kept?: Response) {
   if (response.body !== kept?.body) void response.body?.cancel().catch(() => undefined);
 }
 
+// Response.text() hides the reader we need to cancel on disconnect.
+async function readHtml(body: ReadableStream<Uint8Array>, signal: AbortSignal) {
+  const reader = body.getReader();
+  const abort = () => void reader.cancel(signal.reason).catch(() => undefined);
+  if (signal.aborted) abort();
+  else signal.addEventListener("abort", abort, { once: true });
+  try {
+    const decoder = new TextDecoder();
+    let html = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      signal.throwIfAborted();
+      if (done) return html + decoder.decode();
+      html += decoder.decode(value, { stream: true });
+    }
+  } finally {
+    signal.removeEventListener("abort", abort);
+    reader.releaseLock();
+  }
+}
+
 /** Converts an HTML response, keeping its status and dropping the headers that described the HTML bytes. */
 async function toMarkdown(response: Response, picked: Ask, request: Request, convert: Convert) {
   const headers = new Headers(response.headers);
@@ -245,7 +269,7 @@ async function toMarkdown(response: Response, picked: Ask, request: Request, con
   if (request.method === "HEAD") {
     discardBody(response);
   } else if (response.body) {
-    const html = await run(request, () => response.text());
+    const html = await readHtml(response.body, request.signal);
     markdown = await run(request, () => convert(html, { request, url: picked.url }));
   }
   return shape(markdown, picked, { status: response.status, headers });

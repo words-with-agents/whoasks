@@ -15,6 +15,34 @@ const page = () => html();
 const app = () => vi.fn((_request: Request) => page());
 
 describe("cancelled requests", () => {
+  it("cancels the HTML stream when conversion is interrupted", async () => {
+    const controller = new AbortController();
+    const started = Promise.withResolvers<void>();
+    const cancel = vi.fn();
+    const body = new ReadableStream<Uint8Array>(
+      { pull: () => started.resolve(), cancel },
+      { highWaterMark: 0 },
+    );
+    const request = get("/guide.md", undefined, { signal: controller.signal });
+    const result = core({ convert }).respond(request, { html: new Response(body) });
+    await started.promise;
+    controller.abort();
+    await expect(result).rejects.toBe(controller.signal.reason);
+    expect(cancel).toHaveBeenCalledWith(controller.signal.reason);
+    expect(body.locked).toBe(false);
+  });
+
+  it("discards a response if the request aborts just after rendering", async () => {
+    const controller = new AbortController();
+    const cancel = vi.fn();
+    const request = get("/guide", undefined, { signal: controller.signal });
+    const result = core().handle(request, () => new Response(new ReadableStream({ cancel })));
+    queueMicrotask(() => controller.abort());
+    await Promise.resolve();
+    await expect(result).rejects.toBe(controller.signal.reason);
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
   it("skips the app and route renderer when the request already aborted", async () => {
     const request = get("/guide", undefined, { signal: AbortSignal.abort() });
     const next = app();
