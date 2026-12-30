@@ -49,30 +49,38 @@ export function whoasks(...layers: Layer[]): WhoAsks {
     ask,
 
     async respond(request, renders, init) {
+      request.signal.throwIfAborted();
       const offers = Object.keys(renders);
       const derive = convert !== false && offers.includes("html") && !offers.includes("markdown");
       if (derive) offers.push("markdown");
       const picked = ask(request, offers);
       if (strict && !picked.acceptable) return refuse(picked, offers);
 
-      const value = async (form: string): Promise<unknown> => {
+      const value = (form: string): Promise<unknown> => {
         const render = renders[form];
-        return typeof render === "function" ? render() : render;
+        return run(request, () => (typeof render === "function" ? render() : render));
       };
       if (derive && picked.form === "markdown") {
-        const page = shape(await value("html"), { ...picked, type: "text/html" }, init);
+        const page = shape(
+          received(request, await value("html")),
+          { ...picked, type: "text/html" },
+          init,
+        );
         return toMarkdown(page, picked, request, convert);
       }
-      return shape(await value(picked.form), picked, init);
+      return shape(received(request, await value(picked.form)), picked, init);
     },
 
     async handle(request, next) {
-      if (request.method !== "GET" && request.method !== "HEAD") return next(request);
+      request.signal.throwIfAborted();
+      if (request.method !== "GET" && request.method !== "HEAD")
+        return received(request, await run(request, () => next(request)));
       const picked = ask(request);
       // Rule 7: an HTML response that passes through names what its pick depended on.
       const pass = (response: Response) =>
         isHtml(response) ? withVary(response, picked.vary) : response;
-      if (picked.form === "html") return pass(await next(request));
+      if (picked.form === "html")
+        return pass(received(request, await run(request, () => next(request))));
 
       let canonical = request;
       if (picked.url.href !== request.url) {
@@ -81,7 +89,7 @@ export function whoasks(...layers: Layer[]): WhoAsks {
         canonical.headers.set("accept", `${picked.type}, text/html;q=0.9`);
       }
       let app: Promise<Response> | undefined;
-      const answer = () => (app ??= Promise.resolve(next(canonical)));
+      const answer = () => (app ??= run(request, () => next(canonical)));
       let finished = false;
       let clones: WeakSet<ReadableStream> | undefined;
       const assertOpen = () => {
@@ -92,7 +100,7 @@ export function whoasks(...layers: Layer[]): WhoAsks {
         ask: picked,
         async next() {
           assertOpen();
-          const page = await answer();
+          const page = received(request, await answer());
           assertOpen();
           const copy = page.clone();
           if (copy.body) (clones ??= new WeakSet()).add(copy.body);
@@ -109,7 +117,7 @@ export function whoasks(...layers: Layer[]): WhoAsks {
       };
       try {
         for (const render of renderers[picked.form] ?? []) {
-          const body = await render(ctx);
+          const body = received(request, await run(request, () => render(ctx)));
           if (body != null) {
             const rendered = shape(body, picked);
             // A custom stream can still call next() from pull() after render returns.
@@ -125,7 +133,7 @@ export function whoasks(...layers: Layer[]): WhoAsks {
         throw error;
       }
 
-      const response = await answer();
+      const response = received(request, await answer());
       // Already in the picked form, such as a route that `respond`s.
       if (response.ok && forms[picked.form]?.types.includes(mediaType(response))) {
         return withVary(response, picked.vary);
@@ -135,7 +143,7 @@ export function whoasks(...layers: Layer[]): WhoAsks {
       if (twin && !(isHtml(response) && response.ok)) {
         let file: Response | undefined;
         try {
-          file = await next(request);
+          file = received(request, await run(request, () => next(request)));
           return pass(file);
         } finally {
           discardBody(response, file);
@@ -147,6 +155,32 @@ export function whoasks(...layers: Layer[]): WhoAsks {
       return pass(response);
     },
   };
+}
+
+// An abort can land between the task settling and its caller resuming.
+function received<T>({ signal }: Request, value: T): T {
+  if (signal.aborted && value instanceof Response) discardBody(value);
+  signal.throwIfAborted();
+  return value;
+}
+
+async function run<T>({ signal }: Request, start: () => T | Promise<T>): Promise<T> {
+  signal.throwIfAborted();
+  const task = Promise.resolve(start());
+  const { promise, resolve, reject } = Promise.withResolvers<T>();
+  const abort = () => reject(signal.reason);
+  if (signal.aborted) abort();
+  else signal.addEventListener("abort", abort, { once: true });
+  try {
+    void task.then((value) => {
+      // The app or renderer may ignore the signal and still return a stream.
+      if (signal.aborted && value instanceof Response) discardBody(value);
+      resolve(value);
+    }, reject);
+    return await promise;
+  } finally {
+    signal.removeEventListener("abort", abort);
+  }
 }
 
 /** A body in the picked form: a string as is, a Response with its status and headers, anything else as JSON. */
@@ -215,6 +249,27 @@ function discardBody(response: Response, kept?: Response) {
   if (response.body !== kept?.body) void response.body?.cancel().catch(() => undefined);
 }
 
+// Response.text() hides the reader we need to cancel on disconnect.
+async function readHtml(body: ReadableStream<Uint8Array>, signal: AbortSignal) {
+  const reader = body.getReader();
+  const abort = () => void reader.cancel(signal.reason).catch(() => undefined);
+  if (signal.aborted) abort();
+  else signal.addEventListener("abort", abort, { once: true });
+  try {
+    const decoder = new TextDecoder();
+    let html = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      signal.throwIfAborted();
+      if (done) return html + decoder.decode();
+      html += decoder.decode(value, { stream: true });
+    }
+  } finally {
+    signal.removeEventListener("abort", abort);
+    reader.releaseLock();
+  }
+}
+
 /** Converts an HTML response, keeping its status and dropping the headers that described the HTML bytes. */
 async function toMarkdown(response: Response, picked: Ask, request: Request, convert: Convert) {
   const headers = new Headers(response.headers);
@@ -222,8 +277,14 @@ async function toMarkdown(response: Response, picked: Ask, request: Request, con
   let markdown: string | undefined;
   if (request.method === "HEAD") {
     discardBody(response);
-  } else if (response.body)
-    markdown = await convert(await response.text(), { request, url: picked.url });
+  } else if (response.body) {
+    if (response.bodyUsed) throw new TypeError("HTML response body already used");
+    const html = await readHtml(response.body, request.signal);
+    markdown = received(
+      request,
+      await run(request, () => convert(html, { request, url: picked.url })),
+    );
+  }
   return shape(markdown, picked, { status: response.status, headers });
 }
 

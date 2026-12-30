@@ -14,6 +14,112 @@ const convert: Convert = (body) => `md:${body}`;
 const page = () => html();
 const app = () => vi.fn((_request: Request) => page());
 
+describe("cancelled requests", () => {
+  it("cancels the HTML stream when conversion is interrupted", async () => {
+    const controller = new AbortController();
+    const started = Promise.withResolvers<void>();
+    const cancel = vi.fn();
+    const body = new ReadableStream<Uint8Array>(
+      { pull: () => started.resolve(), cancel },
+      { highWaterMark: 0 },
+    );
+    const request = get("/guide.md", undefined, { signal: controller.signal });
+    const result = core({ convert }).respond(request, { html: new Response(body) });
+    await started.promise;
+    controller.abort();
+    await expect(result).rejects.toBe(controller.signal.reason);
+    expect(cancel).toHaveBeenCalledWith(controller.signal.reason);
+    expect(body.locked).toBe(false);
+  });
+
+  it("rejects partially consumed HTML instead of converting the remaining bytes", async () => {
+    const response = html();
+    const reader = response.body!.getReader();
+    await reader.read();
+    reader.releaseLock();
+    await expect(core({ convert }).handle(get("/guide.md"), () => response)).rejects.toThrow(
+      TypeError,
+    );
+  });
+
+  it.each([0, 1])("discards a response on abort after %i extra microtasks", async (delay) => {
+    const controller = new AbortController();
+    const cancel = vi.fn();
+    const request = get("/guide", undefined, { signal: controller.signal });
+    const result = core().handle(request, () => new Response(new ReadableStream({ cancel })));
+    if (delay) await Promise.resolve();
+    queueMicrotask(() => controller.abort());
+    await Promise.resolve();
+    await expect(result).rejects.toBe(controller.signal.reason);
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
+  it("skips the app and route renderer when the request already aborted", async () => {
+    const request = get("/guide", undefined, { signal: AbortSignal.abort() });
+    const next = app();
+    const render = vi.fn(page);
+    const site = core();
+    await expect(site.handle(request, next)).rejects.toBe(request.signal.reason);
+    await expect(site.respond(request, { html: render })).rejects.toBe(request.signal.reason);
+    expect(next).not.toHaveBeenCalled();
+    expect(render).not.toHaveBeenCalled();
+  });
+
+  it("stops waiting for a layer and skips every later layer and the app", async () => {
+    const controller = new AbortController();
+    const pending = Promise.withResolvers<undefined>();
+    const later = vi.fn(page);
+    const next = app();
+    const site = core(
+      { render: { markdown: () => pending.promise } },
+      { render: { markdown: later } },
+    );
+    const result = site.handle(get("/guide.md", undefined, { signal: controller.signal }), next);
+    controller.abort(new Error("disconnected"));
+    await expect(result).rejects.toBe(controller.signal.reason);
+    pending.resolve(undefined);
+    await pending.promise;
+    expect(later).not.toHaveBeenCalled();
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it("stops waiting for an active converter in respond", async () => {
+    const controller = new AbortController();
+    const started = Promise.withResolvers<void>();
+    const pending = Promise.withResolvers<string>();
+    const site = core({
+      convert() {
+        started.resolve();
+        return pending.promise;
+      },
+    });
+    const result = site.respond(get("/guide.md", undefined, { signal: controller.signal }), {
+      html: "<h1>Guide</h1>",
+    });
+    await started.promise;
+    controller.abort();
+    await expect(result).rejects.toBe(controller.signal.reason);
+    pending.reject(new Error("conversion failed after disconnect"));
+  });
+
+  it("cancels a late app response without retrying the twin", async () => {
+    const controller = new AbortController();
+    const pending = Promise.withResolvers<Response>();
+    const next = vi.fn(() => pending.promise);
+    const cancel = vi.fn();
+    const result = core({ convert }).handle(
+      get("/guide.md", undefined, { signal: controller.signal }),
+      next,
+    );
+    controller.abort();
+    await expect(result).rejects.toBe(controller.signal.reason);
+    pending.resolve(new Response(new ReadableStream({ cancel }), { status: 404 }));
+    await pending.promise;
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(next).toHaveBeenCalledOnce();
+  });
+});
+
 describe("layers merge", () => {
   it("lets a later layer replace a form with the same name", () => {
     const site = core(
