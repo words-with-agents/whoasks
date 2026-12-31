@@ -119,40 +119,87 @@ describe("cancelled requests", () => {
     expect(next).toHaveBeenCalledOnce();
   });
 
-  it("stops the app while a renderer reads its page", async () => {
-    const controller = new AbortController();
+  /** An app that sends "<h1>", then waits for `finish` to send "Guide" and close. */
+  function slowApp() {
+    const { promise: finished, resolve: finish } = Promise.withResolvers<void>();
     const reading = Promise.withResolvers<void>();
     const cancel = vi.fn();
-    let read: Promise<string> | undefined;
-    const site = core({
-      render: { markdown: async (ctx) => (read = (await ctx.next()).text()) },
-    });
-    const result = site.handle(
-      get("/guide.md", undefined, { signal: controller.signal }),
+    let sent = false;
+    const next = vi.fn(
       () =>
         new Response(
-          new ReadableStream({ pull: () => reading.resolve(), cancel }, { highWaterMark: 0 }),
+          new ReadableStream<Uint8Array>(
+            {
+              async pull(controller) {
+                if (!sent) {
+                  sent = true;
+                  return controller.enqueue(new TextEncoder().encode("<h1>"));
+                }
+                reading.resolve();
+                await finished;
+                if (cancel.mock.calls.length) return;
+                controller.enqueue(new TextEncoder().encode("Guide"));
+                controller.close();
+              },
+              cancel,
+            },
+            { highWaterMark: 0 },
+          ),
         ),
     );
-    await reading.promise;
-    controller.abort(new Error("disconnected"));
+    return { next, cancel, finish, reading: reading.promise };
+  }
+
+  // A renderer can start a read and await it later. A read that rejects in between ends a Node process.
+  const reads: Record<string, (page: Response) => Promise<string>> = {
+    text: (page) => page.text(),
+    "text().then()": (page) => page.text().then((text) => text.trim()),
+    "clone().text()": (page) => page.clone().text(),
+    "an async helper": async (page) => (await page.text()).trim(),
+    async getReader(page) {
+      const reader = page.body!.getReader();
+      let text = "";
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) return text;
+        text += new TextDecoder().decode(value);
+      }
+    },
+  };
+
+  it.each(Object.keys(reads))("finishes a page read through %s after an abort", async (name) => {
+    const controller = new AbortController();
+    const { next, finish, reading } = slowApp();
+    let read: Promise<string> | undefined;
+    const site = core({
+      render: {
+        async markdown(ctx) {
+          read = reads[name]!(await ctx.next());
+          await new Promise(() => {});
+          return read;
+        },
+      },
+    });
+    const result = site.handle(get("/guide.md", undefined, { signal: controller.signal }), next);
+    await reading;
+    controller.abort();
     await expect(result).rejects.toBe(controller.signal.reason);
-    expect(cancel).toHaveBeenCalledOnce();
-    await expect(read).rejects.toBe(controller.signal.reason);
+    finish();
+    await expect(read).resolves.toBe("<h1>Guide");
   });
 
-  it("stops the app when the client cancels a stream whose pull reads the page", async () => {
-    const reading = Promise.withResolvers<void>();
-    const cancel = vi.fn();
+  it("finishes a page read started in pull after the client cancels", async () => {
+    const { next, finish, reading } = slowApp();
+    let read: Promise<string> | undefined;
     const site = core({
       render: {
         markdown: (ctx) =>
           new Response(
             new ReadableStream(
               {
-                async pull(controller) {
-                  controller.enqueue(new Uint8Array(await (await ctx.next()).arrayBuffer()));
-                  controller.close();
+                async pull() {
+                  read = (await ctx.next()).text();
+                  await new Promise(() => {});
                 },
               },
               { highWaterMark: 0 },
@@ -160,19 +207,67 @@ describe("cancelled requests", () => {
           ),
       },
     });
-    const response = await site.handle(
-      get("/guide.md"),
-      () =>
-        new Response(
-          new ReadableStream({ pull: () => reading.resolve(), cancel }, { highWaterMark: 0 }),
-        ),
-    );
-    const reader = response.body!.getReader();
-    const read = reader.read();
-    await reading.promise;
+    const reader = (await site.handle(get("/guide.md"), next)).body!.getReader();
+    void reader.read();
+    await reading;
     await reader.cancel();
-    expect((await read).done).toBe(true);
-    expect(cancel).toHaveBeenCalledOnce();
+    finish();
+    await expect(read).resolves.toBe("<h1>Guide");
+  });
+
+  it("answers a second client that shares a read with one that dropped", async () => {
+    const controller = new AbortController();
+    const { next, finish, reading } = slowApp();
+    let shared: Promise<string> | undefined;
+    const site = core({
+      render: { markdown: (ctx) => (shared ??= ctx.next().then((page) => page.text())) },
+    });
+    const first = site.handle(get("/guide.md", undefined, { signal: controller.signal }), next);
+    const second = site.handle(get("/guide.md"), next);
+    await reading;
+    controller.abort();
+    await expect(first).rejects.toBe(controller.signal.reason);
+    finish();
+    expect(await (await second).text()).toBe("<h1>Guide");
+    expect(next).toHaveBeenCalledOnce();
+  });
+
+  it("stops the app when a renderer ties its read to the request signal", async () => {
+    const controller = new AbortController();
+    const { next, cancel, reading } = slowApp();
+    const site = core({
+      render: {
+        async markdown(ctx) {
+          const page = await ctx.next();
+          const body = page.body?.pipeThrough(new TransformStream(), {
+            signal: ctx.request.signal,
+          });
+          return await new Response(body).text();
+        },
+      },
+    });
+    const result = site.handle(get("/guide.md", undefined, { signal: controller.signal }), next);
+    await reading;
+    controller.abort();
+    await expect(result).rejects.toBe(controller.signal.reason);
+    await vi.waitFor(() => expect(cancel).toHaveBeenCalledOnce());
+  });
+
+  // Rebuilding the clone would drop its `url` and `redirected`.
+  it("gives the renderer the clone itself", async () => {
+    const upstream = html();
+    const clone = vi.spyOn(upstream, "clone");
+    let page: Response | undefined;
+    const site = core({
+      render: {
+        async markdown(ctx) {
+          page = await ctx.next();
+          return page;
+        },
+      },
+    });
+    await site.handle(get("/guide.md"), () => upstream);
+    expect(page).toBe(clone.mock.results[0]!.value);
   });
 
   it("gives every renderer its own byte stream of the page", async () => {

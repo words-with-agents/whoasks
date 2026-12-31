@@ -91,7 +91,7 @@ export function whoasks(...layers: Layer[]): WhoAsks {
       let app: Promise<Response> | undefined;
       const answer = () => (app ??= run(request, () => next(canonical)));
       let finished = false;
-      const clones = new Map<ReadableStream, (reason: unknown) => void>();
+      let clones: WeakSet<ReadableStream> | undefined;
       const assertOpen = () => {
         if (finished) throw new TypeError("The renderer response has closed");
       };
@@ -103,16 +103,12 @@ export function whoasks(...layers: Layer[]): WhoAsks {
           const page = received(request, await answer());
           assertOpen();
           const copy = page.clone();
-          if (!copy.body) return copy;
-          // Reading locks the clone, so only the relay can cancel it, and the app stops once every clone is cancelled.
-          const { stream, stop } = relay(copy.body);
-          clones.set(stream, stop);
-          return new Response(stream, copy);
+          if (copy.body) (clones ??= new WeakSet()).add(copy.body);
+          return copy;
         },
       };
-      const discardPage = (kept?: Response, failure?: Failure) => {
+      const discardPage = (kept?: Response) => {
         finished = true;
-        if (failure) for (const stop of clones.values()) stop(failure.reason);
         // A renderer can recover from a rejected next() or return before it settles.
         void app?.then(
           (page) => discardBody(page, kept),
@@ -125,16 +121,15 @@ export function whoasks(...layers: Layer[]): WhoAsks {
           if (body != null) {
             const rendered = shape(body, picked);
             // A custom stream can still call next() from pull() after render returns.
-            if (body instanceof Response && rendered.body && !clones.has(rendered.body)) {
-              const { stream } = relay(rendered.body, (failure) => discardPage(rendered, failure));
-              return new Response(stream, rendered);
+            if (body instanceof Response && rendered.body && !clones?.has(rendered.body)) {
+              return deferCleanup(rendered, rendered.body, () => discardPage(rendered));
             }
             discardPage(rendered);
             return rendered;
           }
         }
       } catch (error) {
-        discardPage(undefined, { reason: error });
+        discardPage();
         throw error;
       }
 
@@ -197,12 +192,10 @@ function shape(value: unknown, picked: Ask, init?: ResponseInit): Response {
   return withVary(new Response(body, { ...init, headers }), picked.vary);
 }
 
-type Failure = { reason: unknown };
-
-/** Passes a body through, byte reads included. `stop` ends it even while someone reads it. */
-function relay(
+function deferCleanup(
+  response: Response,
   body: ReadableStream<Uint8Array<ArrayBuffer>>,
-  closed?: (failure?: Failure) => void,
+  cleanup: () => void,
 ) {
   let type: "bytes" | undefined;
   try {
@@ -215,12 +208,9 @@ function relay(
   let reader: Reader = watch(body.getReader());
   function watch<T extends Reader>(current: T): T {
     // Switching reader modes rejects the old reader's closed promise.
-    void current.closed.then(
-      () => closed?.(),
-      (reason: unknown) => {
-        if (reader === current) closed?.({ reason });
-      },
-    );
+    void current.closed.then(cleanup, () => {
+      if (reader === current) cleanup();
+    });
     return current;
   }
   function read(view?: ArrayBufferView | null) {
@@ -237,35 +227,21 @@ function relay(
     }
     return reader.read();
   }
-  let controller!: ReadableStreamDefaultController<Uint8Array> | ReadableByteStreamController;
   const stream = new ReadableStream<Uint8Array>(
     {
       type,
-      start(value) {
-        controller = value;
-      },
-      async pull() {
+      async pull(controller) {
         const chunk = await read("byobRequest" in controller ? controller.byobRequest?.view : null);
         if (chunk.done) {
           controller.close();
           if ("byobRequest" in controller) controller.byobRequest?.respond(0);
         } else controller.enqueue(chunk.value);
       },
-      cancel(reason) {
-        const done = reader.cancel(reason);
-        const end = () => closed?.({ reason });
-        void done.then(end, end);
-        return done;
-      },
+      cancel: (reason) => reader.cancel(reason),
     },
     { highWaterMark: 0 },
   );
-  const stop = (reason: unknown) => {
-    // Erroring first keeps a reader from taking a cut page for a whole one.
-    controller.error(reason);
-    void reader.cancel(reason).catch(() => undefined);
-  };
-  return { stream, stop };
+  return new Response(stream, response);
 }
 
 function discardBody(response: Response, kept?: Response) {
