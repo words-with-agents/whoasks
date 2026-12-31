@@ -91,7 +91,7 @@ export function whoasks(...layers: Layer[]): WhoAsks {
       // A part of the page cannot be converted or rendered, and its byte range would not fit the result.
       const reads = renderers[picked.form]?.length || (picked.form === "markdown" && convert);
       if (reads && partial.some((name) => canonical.headers.has(name))) {
-        if (canonical === request) canonical = new Request(request);
+        if (canonical === request) canonical = new Request(request.url, request);
         for (const name of partial) canonical.headers.delete(name);
       }
       let app: Promise<Response> | undefined;

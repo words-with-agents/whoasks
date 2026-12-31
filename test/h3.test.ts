@@ -1,3 +1,6 @@
+import { IncomingMessage } from "node:http";
+import { createRequire } from "node:module";
+import { Socket } from "node:net";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { whoasks } from "../src/index.ts";
 import type { Convert } from "../src/types.ts";
@@ -80,6 +83,17 @@ describe("whoasks/h3", () => {
     expect(response.status).toBe(200);
     expect(convert).toHaveBeenCalledTimes(1);
     expect(await response.text()).toMatch(/^md:<main>/);
+  });
+
+  it("dispatches a ranged srvx request without patching the global Request", async () => {
+    const { NodeRequest } = createRequire(import.meta.resolve("h3"))("srvx/node");
+    const req = Object.assign(new IncomingMessage(new Socket()), {
+      method: "GET",
+      url: "/docs/guide",
+      headers: { host: "example.com", accept: "text/markdown", range: "bytes=0-5" },
+    });
+    const response = await app.fetch(new NodeRequest({ req }));
+    expect(await response.text()).toContain("# Guide");
   });
 
   it("runs a wrapping renderer once for a ranged page", async () => {
