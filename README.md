@@ -145,7 +145,7 @@ Merge rules:
 - `ask`: every hook runs, in layer order. It returns the part of the pick it wants to change. The core drops a change the request did not allow, so a hook cannot send a type the client refused.
 - `convert` and `strict`: the last layer that sets one wins.
 
-`handle(request, next)` has the shape of `fetch`, so a host adapter is a few lines and a wrapper can add response headers. `respond` is the per-route API. If the request aborts, both stop waiting and reject with `request.signal.reason`. Pass `request.signal` to any work you start in a renderer so it can stop too.
+`handle(request, next)` has the shape of `fetch`, so a host adapter is a few lines and a wrapper can add response headers. `respond` is the per-route API. If the request aborts, both stop waiting and reject with `request.signal.reason`. A renderer still reading its page gets the same error, and the app's stream is cancelled. Pass `request.signal` to any work you start in a renderer so it can stop too.
 
 ### A content layer
 

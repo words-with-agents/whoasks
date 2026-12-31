@@ -118,6 +118,84 @@ describe("cancelled requests", () => {
     expect(cancel).toHaveBeenCalledOnce();
     expect(next).toHaveBeenCalledOnce();
   });
+
+  it("stops the app while a renderer reads its page", async () => {
+    const controller = new AbortController();
+    const reading = Promise.withResolvers<void>();
+    const cancel = vi.fn();
+    let read: Promise<string> | undefined;
+    const site = core({
+      render: { markdown: async (ctx) => (read = (await ctx.next()).text()) },
+    });
+    const result = site.handle(
+      get("/guide.md", undefined, { signal: controller.signal }),
+      () =>
+        new Response(
+          new ReadableStream({ pull: () => reading.resolve(), cancel }, { highWaterMark: 0 }),
+        ),
+    );
+    await reading.promise;
+    controller.abort(new Error("disconnected"));
+    await expect(result).rejects.toBe(controller.signal.reason);
+    expect(cancel).toHaveBeenCalledOnce();
+    await expect(read).rejects.toBe(controller.signal.reason);
+  });
+
+  it("stops the app when the client cancels a stream whose pull reads the page", async () => {
+    const reading = Promise.withResolvers<void>();
+    const cancel = vi.fn();
+    const site = core({
+      render: {
+        markdown: (ctx) =>
+          new Response(
+            new ReadableStream(
+              {
+                async pull(controller) {
+                  controller.enqueue(new Uint8Array(await (await ctx.next()).arrayBuffer()));
+                  controller.close();
+                },
+              },
+              { highWaterMark: 0 },
+            ),
+          ),
+      },
+    });
+    const response = await site.handle(
+      get("/guide.md"),
+      () =>
+        new Response(
+          new ReadableStream({ pull: () => reading.resolve(), cancel }, { highWaterMark: 0 }),
+        ),
+    );
+    const reader = response.body!.getReader();
+    const read = reader.read();
+    await reading.promise;
+    await reader.cancel();
+    expect((await read).done).toBe(true);
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
+  it("gives every renderer its own byte stream of the page", async () => {
+    const seen: string[] = [];
+    const read = async (ctx: RenderContext) => {
+      const reader = (await ctx.next()).body!.getReader({ mode: "byob" });
+      const { value } = await reader.read(new Uint8Array(4));
+      seen.push(new TextDecoder().decode(value));
+      // A clone's cancel settles only when every clone is done.
+      void reader.cancel();
+      return undefined;
+    };
+    const site = core(
+      { render: { markdown: read } },
+      { render: { markdown: read } },
+      { render: { markdown: (ctx) => ctx.next() } },
+    );
+    const response = await site.handle(get("/guide.md"), page);
+    const reader = response.body!.getReader({ mode: "byob" });
+    expect(new TextDecoder().decode((await reader.read(new Uint8Array(4))).value)).toBe("<h1>");
+    await reader.cancel();
+    expect(seen).toEqual(["<h1>", "<h1>"]);
+  });
 });
 
 describe("layers merge", () => {
