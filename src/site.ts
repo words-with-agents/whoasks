@@ -258,27 +258,35 @@ function discardBody(response: Response, kept?: Response) {
 }
 
 // Response.text() hides the reader we need to cancel on disconnect.
-async function readHtml(body: ReadableStream<Uint8Array>, signal: AbortSignal, gzip: boolean) {
+async function readHtml(
+  body: ReadableStream<Uint8Array>,
+  signal: AbortSignal,
+  gzip: boolean,
+): Promise<string> {
   const reader = body.getReader();
   const abort = () => void reader.cancel(signal.reason).catch(() => undefined);
   if (signal.aborted) abort();
   else signal.addEventListener("abort", abort, { once: true });
   try {
+    const decoder = new TextDecoder();
+    let html = "";
     const chunks: Uint8Array<ArrayBuffer>[] = [];
     for (;;) {
       const { done, value } = await reader.read();
       signal.throwIfAborted();
       if (done) break;
-      chunks.push(new Uint8Array(value));
+      if (gzip) chunks.push(new Uint8Array(value));
+      else html += decoder.decode(value, { stream: true });
     }
+    if (!gzip) return html + decoder.decode();
     const bytes = new Blob(chunks);
     const [first, second] = new Uint8Array(await bytes.slice(0, 2).arrayBuffer());
     // An app that fetched the page keeps the header on a body fetch already inflated, so check the bytes.
-    const html =
-      gzip && first === 0x1f && second === 0x8b
+    const decoded =
+      first === 0x1f && second === 0x8b
         ? bytes.stream().pipeThrough(new DecompressionStream("gzip"))
         : bytes.stream();
-    return await new Response(html).text();
+    return readHtml(decoded, signal, false);
   } finally {
     signal.removeEventListener("abort", abort);
     reader.releaseLock();

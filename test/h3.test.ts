@@ -41,6 +41,18 @@ describe("whoasks/h3", () => {
     expect(await response.text()).toMatch(/^md:<main>/);
   });
 
+  it("runs a wrapping renderer once for a ranged page", async () => {
+    const site = whoasks({
+      render: {
+        markdown: async (ctx) => `wrap:${await (await ctx.next()).text()}`,
+      },
+    });
+    const request = get("/docs/guide", "text/markdown");
+    request.headers.set("range", "bytes=0-5");
+    const response = await createApp(site).fetch(request);
+    expect(await response.text()).toMatch(/^wrap:<main>/);
+  });
+
   it("leaves a POST alone", async () => {
     const response = await app.fetch(get("/docs/guide", "text/markdown", { method: "POST" }));
     expect(await response.text()).toBe("posted");
