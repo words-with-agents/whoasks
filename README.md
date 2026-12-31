@@ -174,7 +174,7 @@ Pages that `find` knows keep their source Markdown. Every other page still gets 
 
 ### An h3 app
 
-The quick start above is all the adapter needs. `middleware(site)` hands `event.req` to `handle`. For a non-HTML twin or `?format=`, `handle` rewrites the request, and the middleware dispatches the new one from the top of the app. Nitro v3 runs on h3 v2, so `export default middleware(site)` in `server/middleware/` should work there. We did not try it.
+The quick start above is all the adapter needs. `middleware(site)` hands `event.req` to `handle`. For a non-HTML twin or `?format=`, `handle` rewrites the request, and the middleware dispatches the new one from the top of the app. The new request keeps `runtime`, `ip`, `waitUntil` and a shallow copy of the server context. Each route gets its own match and parameters, so a 404 on `/page` leaves the parameters for `/page.md` intact. Tests use a simulated request. Nitro v3 runs on h3 v2, so `export default middleware(site)` in `server/middleware/` should work there. We did not try it.
 
 ### An API route, and the ask layer
 

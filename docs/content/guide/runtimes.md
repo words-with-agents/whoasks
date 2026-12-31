@@ -17,7 +17,7 @@ icon: i-lucide-server
 
 ## h3
 
-`whoasks/h3` is the only framework adapter in the package. `middleware(site)` passes `event.req` to `handle`, and dispatches rewritten twin or `?format=` requests from the top via `event.app.fetch`.
+`whoasks/h3` is the only framework adapter in the package. `middleware(site)` passes `event.req` to `handle`, and dispatches rewritten twin or `?format=` requests from the top via `event.app.fetch`. The new request keeps `runtime`, `ip`, `waitUntil` and a shallow copy of the server context. Each route gets its own match and parameters, so a 404 on `/page` leaves the parameters for `/page.md` intact. Tests use a simulated request.
 
 ```js [app.mjs]
 import { H3, defineHandler, html, serve } from "h3";
