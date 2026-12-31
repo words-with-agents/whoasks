@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import { whoasks } from "../src/index.ts";
 import type { Convert } from "../src/types.ts";
+import { H3, defineHandler, html, type H3Event } from "h3";
+import { middleware } from "../src/h3.ts";
 import { agentText, createApp, result } from "./fixtures/h3-app.ts";
 
 const origin = "https://example.com";
@@ -24,6 +26,32 @@ describe("whoasks/h3", () => {
     expect(response.headers.get("vary")).toBe("Accept");
     expect(await response.text()).toContain("# Guide");
   });
+
+  it.each(["/bound", "/bound.md", "/bound?format=md", "/bound/x.md"])(
+    "gives the route for %s what the server attached to the request",
+    async (path) => {
+      const bound = new H3().use(middleware(whoasks()));
+      const seen = defineHandler(({ req, context }) => {
+        const server = req.runtime?.name;
+        const id = context.params?.id ?? "-";
+        const line = [server, req.ip, typeof req.waitUntil, context.server, id, "end"].join(" ");
+        return html`<h1>${line}</h1>`;
+      });
+      bound.get("/bound", seen);
+      bound.get("/bound/:id", seen);
+      const attached: Partial<H3Event["req"]> = {
+        runtime: { name: "cloudflare" },
+        ip: "203.0.113.7",
+        waitUntil: () => {},
+        context: { server: "yes" },
+      };
+      const request = Object.assign(get(path, "*/*"), attached);
+      const id = path.startsWith("/bound/") ? "x" : "-";
+      expect(await (await bound.fetch(request)).text()).toContain(
+        `cloudflare 203.0.113.7 function yes ${id} end`,
+      );
+    },
+  );
 
   it("answers the .md twin through the whole app", async () => {
     const response = await app.fetch(get("/docs/guide.md", "*/*"));
