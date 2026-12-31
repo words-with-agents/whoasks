@@ -41,6 +41,21 @@ describe("whoasks/h3", () => {
     expect(await response.text()).toMatch(/^md:<main>/);
   });
 
+  it("answers an unchanged twin with the app's 304", async () => {
+    const lastModified = "Tue, 01 Dec 2026 00:00:00 GMT";
+    const dated = createApp(whoasks());
+    const page = vi.fn(
+      () => new Response(null, { status: 304, headers: { "last-modified": lastModified } }),
+    );
+    dated.get("/dated", page);
+    const response = await dated.fetch(
+      new Request(`${origin}/dated.md`, { headers: { "if-modified-since": lastModified } }),
+    );
+    expect(response.status).toBe(304);
+    expect(response.headers.get("vary")).toBe("Accept");
+    expect(page).toHaveBeenCalledOnce();
+  });
+
   it("leaves a POST alone", async () => {
     const response = await app.fetch(get("/docs/guide", "text/markdown", { method: "POST" }));
     expect(await response.text()).toBe("posted");

@@ -19,13 +19,13 @@ Check `site.ask(request)`, add a converter, fix `Content-Type`, or use `.md` / `
 
 ## `/docs/guide.md` answers 404, or the app's HTML
 
-Three causes: `/docs/guide` did not answer 2xx HTML, so `handle` asked the app for `/docs/guide.md` itself. Conversion may be off (`convert: false`, or `whoasks/core` without a `markdown` renderer). Or the path is not a twin (`/docs/guide.MD`, `/docs/guide.md/`, `/docs/.md`).
+Three causes: `/docs/guide` did not answer 2xx HTML or 304, so `handle` asked the app for `/docs/guide.md` itself. Conversion may be off (`convert: false`, or `whoasks/core` without a `markdown` renderer). Or the path is not a twin (`/docs/guide.MD`, `/docs/guide.md/`, `/docs/.md`).
 
 Return 2xx `text/html`, enable conversion or a renderer, and use lowercase `.md` ([Pages](/guide/pages)).
 
 ## The app runs twice for one request
 
-When a twin's canonical URL returns neither 2xx HTML nor a 2xx picked-form response, `handle` retries `next` with the `.md` URL. That covers real `.md`, missing, and error pages. In `whoasks/h3`, rewritten requests re-enter via `event.app.fetch`; others use `next()`.
+When a twin's canonical URL returns neither 2xx HTML, a 304, nor a 2xx picked-form response, `handle` retries `next` with the `.md` URL. That covers real `.md`, missing, and error pages. In `whoasks/h3`, rewritten requests re-enter via `event.app.fetch`; others use `next()`.
 
 Use `render.markdown` for known pages to skip the app ([Layers](/guide/layers#render-a-form-from-your-own-source)).
 

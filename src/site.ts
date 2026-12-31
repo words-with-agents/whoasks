@@ -134,13 +134,21 @@ export function whoasks(...layers: Layer[]): WhoAsks {
       }
 
       const response = received(request, await answer());
+      const converts = picked.form === "markdown" && convert;
+      const found = response.ok || response.status === 304;
+      // Most apps send no type with a 304, so count it as the page's. Its ETag names the HTML.
+      if (response.status === 304 && !mediaType(response)) {
+        const copy = new Response(null, response);
+        if (converts) copy.headers.delete("etag");
+        return withVary(copy, picked.vary);
+      }
       // Already in the picked form, such as a route that `respond`s.
-      if (response.ok && forms[picked.form]?.types.includes(mediaType(response))) {
+      if (found && forms[picked.form]?.types.includes(mediaType(response))) {
         return withVary(response, picked.vary);
       }
       // A real file such as /README.md: its canonical URL is no HTML page.
       const twin = picked.url.pathname !== new URL(request.url).pathname;
-      if (twin && !(isHtml(response) && response.ok)) {
+      if (twin && !(isHtml(response) && found)) {
         let file: Response | undefined;
         try {
           file = received(request, await run(request, () => next(request)));
@@ -149,8 +157,8 @@ export function whoasks(...layers: Layer[]): WhoAsks {
           discardBody(response, file);
         }
       }
-      if (picked.form === "markdown" && convert && isHtml(response)) {
-        return toMarkdown(response, picked, request, convert);
+      if (converts && isHtml(response)) {
+        return toMarkdown(response, picked, request, converts);
       }
       return pass(response);
     },
