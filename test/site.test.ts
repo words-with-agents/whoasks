@@ -523,6 +523,69 @@ describe("handle", () => {
     expect(fresh.headers.get("vary")).toBe("Accept");
   });
 
+  it("returns the app's own HTML response", async () => {
+    const own = html();
+    expect(await core().handle(get("/guide"), () => own)).toBe(own);
+    expect(own.headers.get("vary")).toBe("Accept");
+  });
+
+  it("adds Vary once to a response the app keeps for several requests", async () => {
+    const site = core({ ask: () => ({ vary: ["User-Agent"] }) });
+    const cached = html(undefined, { headers: { vary: "Cookie" } });
+    const responses = await Promise.all(
+      Array.from({ length: 5 }, () => site.handle(get("/guide"), () => cached.clone())),
+    );
+    for (const response of responses) {
+      expect(response.headers.get("vary")).toBe("Cookie, Accept, User-Agent");
+      expect(await response.text()).toBe("<h1>Guide</h1>");
+    }
+    expect(cached.headers.get("vary")).toBe("Cookie");
+    for (let i = 0; i < 3; i++) await site.handle(get("/guide"), () => cached);
+    expect(cached.headers.get("vary")).toBe("Cookie, Accept, User-Agent");
+    expect(await cached.text()).toBe("<h1>Guide</h1>");
+  });
+
+  it("copies a response only when its headers are immutable", async () => {
+    const fetched = await fetch("data:text/html,<h1>Guide</h1>");
+    expect(() => fetched.headers.append("vary", "Accept")).toThrow(TypeError);
+    const response = await core().handle(get("/guide"), () => fetched);
+    expect(response.headers.get("vary")).toBe("Accept");
+    expect(await response.text()).toBe("<h1>Guide</h1>");
+
+    const redirect = Response.redirect(`${origin}/new`, 301);
+    const moved = await core().respond(get("/old"), { html: redirect });
+    expect(moved.status).toBe(301);
+    expect(moved.headers.get("location")).toBe(`${origin}/new`);
+    expect(moved.headers.get("vary")).toBe("Accept");
+  });
+
+  it.each([
+    ["Cookie,ACCEPT", "Cookie,ACCEPT"],
+    ["Accept-Encoding", "Accept-Encoding, Accept"],
+    ["*", "*, Accept"],
+  ])("turns Vary: %s into %s", async (vary, expected) => {
+    const response = await core().handle(get("/guide"), () => html("", { headers: { vary } }));
+    expect(response.headers.get("vary")).toBe(expected);
+  });
+
+  it("reads several Vary headers on a frozen 304", async () => {
+    const own = new Response(null, { status: 304, headers: { "content-type": "text/html" } });
+    own.headers.append("vary", "Cookie");
+    own.headers.append("vary", "Origin");
+    const response = await core().handle(get("/guide"), () => Object.freeze(own));
+    expect(response).toBe(own);
+    expect(response.headers.get("vary")).toBe("Cookie, Origin, Accept");
+  });
+
+  it("keeps the page's headers when a renderer returns its next() copy", async () => {
+    const own = html();
+    const site = core({ render: { markdown: (ctx) => ctx.next() } });
+    const response = await site.handle(get("/guide", "text/markdown"), () => own);
+    expect(await response.text()).toBe("<h1>Guide</h1>");
+    expect(response.headers.get("vary")).toBe("Accept");
+    expect(own.headers.get("vary")).toBeNull();
+  });
+
   it("leaves strict to respond, so assets and JSON routes pass", async () => {
     const site = core({ convert, strict: true });
     const logo = new Response("png", { headers: { "content-type": "image/png" } });
