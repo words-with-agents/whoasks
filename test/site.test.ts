@@ -478,6 +478,20 @@ describe("handle", () => {
     },
   );
 
+  it.each(["handle", "respond"])("preserves partial HTML in %s", async (method) => {
+    const site = core({ convert });
+    const request = get("/guide", "text/markdown");
+    const part = html("<h1>Gu", { status: 206, headers: { "content-range": "bytes 0-5/14" } });
+    const response =
+      method === "handle"
+        ? await site.handle(request, () => part)
+        : await site.respond(request, { html: part });
+    expect(response.status).toBe(206);
+    expect(response.headers.get("content-type")).toBe("text/html");
+    expect(response.headers.get("content-range")).toBe("bytes 0-5/14");
+    expect(await response.text()).toBe("<h1>Gu");
+  });
+
   it("keeps Range for an app whose page whoasks does not read", async () => {
     const request = get("/guide", "text/markdown");
     request.headers.set("range", "bytes=0-5");

@@ -295,6 +295,7 @@ async function readHtml(
 
 /** Converts an HTML response, keeping its status and dropping the headers that described the HTML bytes. */
 async function toMarkdown(response: Response, picked: Ask, request: Request, convert: Convert) {
+  if (response.status === 206) return withVary(response, picked.vary);
   const headers = new Headers(response.headers);
   const gzip = headers.get("content-encoding")?.toLowerCase() === "gzip";
   for (const name of ["content-length", "content-encoding", "etag"]) headers.delete(name);
