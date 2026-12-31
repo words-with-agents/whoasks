@@ -53,6 +53,19 @@ describe("whoasks/h3", () => {
     },
   );
 
+  it("keeps the original route parameters when the canonical page returns 404", async () => {
+    const bound = new H3().use(middleware(whoasks()));
+    bound.get(
+      "/bound/:id",
+      defineHandler(({ context }) => {
+        const id = context.params?.id;
+        return id === "x" ? new Response(null, { status: 404 }) : new Response(id);
+      }),
+    );
+    const response = await bound.fetch(get("/bound/x.md", "*/*"));
+    expect(await response.text()).toBe("x.md");
+  });
+
   it("answers the .md twin through the whole app", async () => {
     const response = await app.fetch(get("/docs/guide.md", "*/*"));
     expect(response.status).toBe(200);
