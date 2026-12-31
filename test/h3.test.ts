@@ -1,4 +1,6 @@
+import { H3, serve } from "h3";
 import { describe, expect, it, vi } from "vite-plus/test";
+import { middleware } from "../src/h3.ts";
 import { whoasks } from "../src/index.ts";
 import type { Convert } from "../src/types.ts";
 import { agentText, createApp, result } from "./fixtures/h3-app.ts";
@@ -62,5 +64,31 @@ describe("whoasks/h3", () => {
     const response = await app.fetch(get("/notes.md", "*/*"));
     expect(response.status).toBe(200);
     expect(await response.text()).toBe("# Notes\n");
+  });
+
+  it("keeps Content-Length on HTML over a socket", async () => {
+    const body = "<h1>Guía</h1>";
+    const bytes = new TextEncoder().encode(body);
+    const server = serve(
+      new H3()
+        .use(middleware(whoasks()))
+        .use(({ res }) => res.headers.set("content-type", "text/html"))
+        .get("/string", () => body)
+        .get("/bytes", () => bytes),
+      { port: 0, hostname: "127.0.0.1", silent: true },
+    );
+    try {
+      await server.ready();
+      for (const path of ["/string", "/bytes"]) {
+        const response = await fetch(new URL(path, server.url), {
+          headers: { accept: "text/html" },
+        });
+        expect(response.headers.get("content-length"), path).toBe(String(bytes.length));
+        expect(response.headers.get("vary"), path).toBe("Accept");
+        expect(await response.text(), path).toBe(body);
+      }
+    } finally {
+      await server.close(true);
+    }
   });
 });

@@ -288,17 +288,24 @@ async function toMarkdown(response: Response, picked: Ask, request: Request, con
   return shape(markdown, picked, { status: response.status, headers });
 }
 
-/** A copy of the response with each name in `Vary` once. */
+/** The response with each name in `Vary` once. */
 function withVary(response: Response, names: readonly string[]): Response {
-  const copy = new Response(response.body, response);
-  for (const name of names) {
-    const vary = copy.headers
-      .get("vary")
-      ?.toLowerCase()
-      .split(/\s*,\s*/);
-    if (!vary?.includes(name.toLowerCase())) copy.headers.append("vary", name);
+  const add = ({ headers }: Response) => {
+    for (const name of names) {
+      const vary = headers.get("vary")?.toLowerCase().split(",");
+      if (!vary?.some((value) => value.trim() === name.toLowerCase())) headers.append("vary", name);
+    }
+  };
+  try {
+    // A copy would turn a string or byte body into a stream, which hosts send slower and without Content-Length.
+    add(response);
+    return response;
+  } catch {
+    // Headers from fetch(), Response.redirect() or a cache are immutable.
+    const copy = new Response(response.body, response);
+    add(copy);
+    return copy;
   }
-  return copy;
 }
 
 function mediaType(response: Response): string {
