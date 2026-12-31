@@ -10,7 +10,7 @@ const builtins: Record<string, Form> = {
 /** Merges the layers: later forms replace earlier ones, renderers and `ask` hooks run in layer order, the last `convert` and `strict` win. */
 export function whoasks(...layers: Layer[]): WhoAsks {
   const forms: Record<string, Form> = { ...builtins };
-  const renderers: Record<string, Render[]> = {};
+  const renderers: Record<string, Render[]> = Object.create(null);
   for (const layer of layers) {
     Object.assign(forms, layer.forms);
     for (const [form, render] of Object.entries(layer.render ?? {})) {
@@ -269,7 +269,7 @@ async function readHtml(body: ReadableStream<Uint8Array>, signal: AbortSignal, g
       const { done, value } = await reader.read();
       signal.throwIfAborted();
       if (done) break;
-      chunks.push(value as Uint8Array<ArrayBuffer>);
+      chunks.push(new Uint8Array(value));
     }
     const bytes = new Blob(chunks);
     const [first, second] = new Uint8Array(await bytes.slice(0, 2).arrayBuffer());

@@ -427,6 +427,25 @@ describe("handle", () => {
     expect(response.headers.get("x-app")).toBe("1");
   });
 
+  it("preserves HTML when the app reuses its stream buffer", async () => {
+    const parts = ["<p>A", "BCDE", "</p>"];
+    const buffer = new Uint8Array(4);
+    const body = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          const part = parts.shift();
+          if (!part) return controller.close();
+          buffer.set(new TextEncoder().encode(part));
+          controller.enqueue(buffer);
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    const page = new Response(body);
+    const response = await core({ convert }).respond(get("/guide.md"), { html: page });
+    expect(await response.text()).toBe("md:<p>ABCDE</p>");
+  });
+
   it("inflates a gzipped page before converting it", async () => {
     const gzipped = () =>
       new Response(
