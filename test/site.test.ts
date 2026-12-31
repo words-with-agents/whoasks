@@ -621,6 +621,13 @@ describe("a page the app calls unchanged", () => {
     expect(response.headers.get("cache-control")).toBe("max-age=60");
   });
 
+  it("leaves the ETag on the app's own 304", async () => {
+    const own = new Response(null, { status: 304, headers: { etag: '"html"', vary: "Accept" } });
+    const response = await core({ convert }).handle(recheck("/guide.md"), () => own);
+    expect(response.headers.get("etag")).toBeNull();
+    expect(own.headers.get("etag")).toBe('"html"');
+  });
+
   it("labels the 304 of a twin as Markdown when the app labels it as HTML", async () => {
     const next = unchanged({ "content-type": "text/html", etag: '"html"' });
     const response = await core({ convert }).handle(recheck("/guide.md"), next);

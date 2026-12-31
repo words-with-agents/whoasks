@@ -138,9 +138,9 @@ export function whoasks(...layers: Layer[]): WhoAsks {
       const found = response.ok || response.status === 304;
       // Most apps send no type with a 304, so count it as the page's. Its ETag names the HTML.
       if (response.status === 304 && !mediaType(response)) {
-        const copy = withVary(response, picked.vary);
+        const copy = new Response(null, response);
         if (converts) copy.headers.delete("etag");
-        return copy;
+        return withVary(copy, picked.vary);
       }
       // Already in the picked form, such as a route that `respond`s.
       if (found && forms[picked.form]?.types.includes(mediaType(response))) {
