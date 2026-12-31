@@ -427,6 +427,46 @@ describe("handle", () => {
     expect(response.headers.get("x-app")).toBe("1");
   });
 
+  it("inflates a gzipped page before converting it", async () => {
+    const gzipped = () =>
+      new Response(
+        new Blob(["<h1>Guide</h1>"]).stream().pipeThrough(new CompressionStream("gzip")),
+        {
+          headers: { "content-type": "text/html", "content-encoding": "gzip" },
+        },
+      );
+    const response = await core({ convert }).handle(get("/guide", "text/markdown"), gzipped);
+    expect(response.headers.get("content-encoding")).toBeNull();
+    expect(await response.text()).toBe("md:<h1>Guide</h1>");
+  });
+
+  it.each(["/guide", "/guide.md"])(
+    "asks the app for the whole page of %s when the request has Range",
+    async (path) => {
+      const next = vi.fn((request: Request) =>
+        request.headers.has("range")
+          ? html("<h1>Gu", { status: 206, headers: { "content-range": "bytes 0-5/14" } })
+          : html(),
+      );
+      const request = get(path, undefined, {});
+      request.headers.set("accept", "text/markdown");
+      request.headers.set("range", "bytes=0-5");
+      const response = await core({ convert }).handle(request, next);
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-range")).toBeNull();
+      expect(await response.text()).toBe("md:<h1>Guide</h1>");
+      expect(request.headers.get("range")).toBe("bytes=0-5");
+    },
+  );
+
+  it("keeps Range for an app whose page whoasks does not read", async () => {
+    const request = get("/guide", "text/markdown");
+    request.headers.set("range", "bytes=0-5");
+    const next = app();
+    await whoasks({ convert: false }).handle(request, next);
+    expect(next).toHaveBeenCalledWith(request);
+  });
+
   it.each([
     ["GET", 204],
     ["GET", 205],

@@ -88,6 +88,12 @@ export function whoasks(...layers: Layer[]): WhoAsks {
         // The picked type first, so a route that `respond`s keeps its own body; HTML next, for pages to convert.
         canonical.headers.set("accept", `${picked.type}, text/html;q=0.9`);
       }
+      // A part of the page cannot be converted or rendered, and its byte range would not fit the result.
+      const reads = renderers[picked.form]?.length || (picked.form === "markdown" && convert);
+      if (reads && partial.some((name) => canonical.headers.has(name))) {
+        if (canonical === request) canonical = new Request(request);
+        for (const name of partial) canonical.headers.delete(name);
+      }
       let app: Promise<Response> | undefined;
       const answer = () => (app ??= run(request, () => next(canonical)));
       let finished = false;
@@ -156,6 +162,8 @@ export function whoasks(...layers: Layer[]): WhoAsks {
     },
   };
 }
+
+const partial = ["range", "if-range"];
 
 // An abort can land between the task settling and its caller resuming.
 function received<T>({ signal }: Request, value: T): T {
@@ -250,20 +258,27 @@ function discardBody(response: Response, kept?: Response) {
 }
 
 // Response.text() hides the reader we need to cancel on disconnect.
-async function readHtml(body: ReadableStream<Uint8Array>, signal: AbortSignal) {
+async function readHtml(body: ReadableStream<Uint8Array>, signal: AbortSignal, gzip: boolean) {
   const reader = body.getReader();
   const abort = () => void reader.cancel(signal.reason).catch(() => undefined);
   if (signal.aborted) abort();
   else signal.addEventListener("abort", abort, { once: true });
   try {
-    const decoder = new TextDecoder();
-    let html = "";
+    const chunks: Uint8Array<ArrayBuffer>[] = [];
     for (;;) {
       const { done, value } = await reader.read();
       signal.throwIfAborted();
-      if (done) return html + decoder.decode();
-      html += decoder.decode(value, { stream: true });
+      if (done) break;
+      chunks.push(value as Uint8Array<ArrayBuffer>);
     }
+    const bytes = new Blob(chunks);
+    const [first, second] = new Uint8Array(await bytes.slice(0, 2).arrayBuffer());
+    // An app that fetched the page keeps the header on a body fetch already inflated, so check the bytes.
+    const html =
+      gzip && first === 0x1f && second === 0x8b
+        ? bytes.stream().pipeThrough(new DecompressionStream("gzip"))
+        : bytes.stream();
+    return await new Response(html).text();
   } finally {
     signal.removeEventListener("abort", abort);
     reader.releaseLock();
@@ -273,13 +288,14 @@ async function readHtml(body: ReadableStream<Uint8Array>, signal: AbortSignal) {
 /** Converts an HTML response, keeping its status and dropping the headers that described the HTML bytes. */
 async function toMarkdown(response: Response, picked: Ask, request: Request, convert: Convert) {
   const headers = new Headers(response.headers);
+  const gzip = headers.get("content-encoding")?.toLowerCase() === "gzip";
   for (const name of ["content-length", "content-encoding", "etag"]) headers.delete(name);
   let markdown: string | undefined;
   if (request.method === "HEAD") {
     discardBody(response);
   } else if (response.body) {
     if (response.bodyUsed) throw new TypeError("HTML response body already used");
-    const html = await readHtml(response.body, request.signal);
+    const html = await readHtml(response.body, request.signal, gzip);
     markdown = received(
       request,
       await run(request, () => convert(html, { request, url: picked.url })),
