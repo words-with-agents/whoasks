@@ -147,6 +147,14 @@ Merge rules:
 
 `handle(request, next)` has the shape of `fetch`, so a host adapter is a few lines and a wrapper can add response headers. `respond` is the per-route API. If the request aborts, both stop waiting and reject with `request.signal.reason`. Pass `request.signal` to any work you start in a renderer so it can stop too.
 
+A renderer's read of its page runs to the end after an abort, because other code may share it. To stop that read and the app's stream, tie the read to the signal and await it at once, since it rejects on an abort:
+
+```ts
+const page = await next();
+const body = page.body?.pipeThrough(new TransformStream(), { signal: request.signal });
+const html = await new Response(body).text();
+```
+
 ### A content layer
 
 A content source such as ViteHub Content gives the Markdown a page was written in. This layer lives in the content package, not in whoasks. `find` stands for the source's own lookup and is not a real ViteHub Content function.
