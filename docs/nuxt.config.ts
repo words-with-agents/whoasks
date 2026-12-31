@@ -1,4 +1,4 @@
-import { cp, mkdir, rm } from "node:fs/promises";
+import { cp, glob, mkdir, rm } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { detectHost } from "vite-hub";
 
@@ -13,6 +13,12 @@ const generated = new URL(".generated/public/", root);
 
 // The brand files, from where the README shows them, so the site and the README can't drift apart.
 const brand = ["logo.svg", "favicon.svg"];
+
+// The `.md` twin of every page, such as `/guide/installation.md`. ViteHub Docs prerenders `/raw/**` only, so without
+// this list each twin runs the Worker.
+const twins = (await Array.fromAsync(glob("**/*.md", { cwd: new URL("content/", root) }))).map(
+  (file) => `/${file}`,
+);
 
 export default defineNuxtConfig({
   modules: [
@@ -85,6 +91,7 @@ export default defineNuxtConfig({
     console: true,
   },
   nitro: {
+    prerender: { routes: twins },
     cloudflare: {
       wrangler: {
         routes: [
