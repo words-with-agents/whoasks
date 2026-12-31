@@ -260,21 +260,26 @@ The HTML to Markdown work is [mdream](https://github.com/harlan-zw/mdream), by H
 | `Link: rel="alternate"` headers                                                                    | Wrap `handle` and append the header. `site.ask(request)` tells the wrapper what was picked.                                                                   |
 | Web Bot Auth, Markdown lint, a CLI, build helpers, migrations, redirects, a public conformance kit | Not planned. The conformance matrix is in `test/conformance.test.ts`.                                                                                         |
 
-No test runs these two snippets.
-
-Hono:
+Hono, from `examples/hono.ts`, which a test runs with and without bindings:
 
 ```ts
-import { Hono } from "hono";
+import { Hono, type ExecutionContext } from "hono";
 import { whoasks } from "whoasks";
 
 const site = whoasks();
-const routes = new Hono(); // your routes
-const app = new Hono();
-app.all("*", (c) => site.handle(c.req.raw, (request) => routes.fetch(request)));
+
+export const routes: Hono<{ Bindings: { GREETING?: string } }> = new Hono();
+
+routes.get("/docs/guide", (c) => c.html(`<main><h1>${c.env?.GREETING ?? "Guide"}</h1></main>`));
+
+export default {
+  // Hono takes the bindings and the execution context as arguments, so pass both on.
+  fetch: (request: Request, env?: object, ctx?: ExecutionContext): Promise<Response> =>
+    site.handle(request, async (page) => routes.fetch(page, env, ctx)),
+};
 ```
 
-A Cloudflare Worker that serves static assets:
+A Cloudflare Worker that serves static assets (no test runs this one):
 
 ```ts
 import { whoasks } from "whoasks";

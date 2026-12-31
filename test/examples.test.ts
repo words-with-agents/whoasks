@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { createSite } from "../examples/content-layer.ts";
 import { app as guide } from "../examples/h3.ts";
+import worker from "../examples/hono.ts";
 import { app as api } from "../examples/api.ts";
 
 const origin = "https://example.com";
@@ -38,6 +39,26 @@ describe("examples/h3.ts", () => {
       expect(await response.text()).toContain("# Guide");
     }
   });
+});
+
+describe("examples/hono.ts", () => {
+  it.each(["/docs/guide", "/docs/guide.md"])(
+    "gives the route for %s its bindings and execution context on Workers",
+    async (path) => {
+      const ctx = { waitUntil: () => {}, passThroughOnException: () => {}, props: {} };
+      const response = await worker.fetch(get(path, { accept: "*/*" }), { GREETING: "Hi" }, ctx);
+      expect(await response.text()).toContain(path.endsWith(".md") ? "# Hi" : "<h1>Hi</h1>");
+    },
+  );
+
+  it.each(["/docs/guide", "/docs/guide.md"])(
+    "answers %s on Node, with no bindings and no execution context",
+    async (path) => {
+      const response = await worker.fetch(get(path, { accept: "*/*" }));
+      expect(response.status).toBe(200);
+      expect(await response.text()).toContain(path.endsWith(".md") ? "# Guide" : "<h1>Guide</h1>");
+    },
+  );
 });
 
 describe("examples/api.ts", () => {
