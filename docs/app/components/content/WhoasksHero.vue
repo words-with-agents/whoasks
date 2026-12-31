@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { Button, Icon } from "@vite-hub/ui";
+
 // `::whoasks-hero`: the headline and the pitch in the default slot, then one request answered three ways. Each named
 // slot (`#people`, `#agents`, `#programs`) holds one answer and sits under a title bar with the `Accept` that asked for it.
 const answers = [
@@ -14,24 +16,19 @@ const answers = [
       <slot />
 
       <div class="wa-hero-links">
-        <UButton
-          to="/guide/installation"
-          color="primary"
-          size="lg"
-          trailing-icon="i-lucide-arrow-right"
-        >
+        <Button to="/guide/installation" variant="solid" size="lg">
           Get started
-        </UButton>
-        <UButton
+          <template #trailing><Icon name="i-lucide-arrow-right" /></template>
+        </Button>
+        <Button
           to="https://github.com/words-with-agents/whoasks"
           target="_blank"
-          color="neutral"
           variant="outline"
           size="lg"
-          icon="i-simple-icons-github"
         >
+          <template #icon><Icon name="i-simple-icons-github" /></template>
           GitHub
-        </UButton>
+        </Button>
       </div>
     </div>
 

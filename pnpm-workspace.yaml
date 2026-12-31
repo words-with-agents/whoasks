@@ -19,7 +19,7 @@ catalog:
   vite-plus: ^1.4.0
 
 minimumReleaseAgeExclude:
-  # The docs site (docs/) runs on ViteHub 0.7.0, released on 2026-12-02.
+  # The docs site (docs/) runs on ViteHub 0.19.0, released on 2026-12-29.
   - "vite-hub"
   - "@vite-hub/*"
   # The docs site loads vite-doctor/nuxt; words-with-agents publishes it.

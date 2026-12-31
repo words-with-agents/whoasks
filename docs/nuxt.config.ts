@@ -110,6 +110,9 @@ export default defineNuxtConfig({
       global: true,
     })),
   },
+  // A build loads the sidebar's page icons on demand. On a busy machine that takes longer than the default 1.5 s, and
+  // the static HTML ships without them.
+  icon: { fetchTimeout: 60_000 },
   routeRules: {
     "/guide": { redirect: "/guide/installation" },
   },
