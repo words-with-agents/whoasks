@@ -14,17 +14,18 @@ Wrapping an app with `site.handle(request, next)` serves HTML pages as Markdown 
 
 The canonical URL is the request URL without the twin suffix or `format`. A response counts as HTML only when its `Content-Type` media type is exactly `text/html` (ignoring parameters).
 
-| Request or response                                         | What `handle` does                                                                                                                           | Answer                           |
-| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
-| Method other than GET or HEAD                               | Calls `next` with original request                                                                                                           | App response, untouched          |
-| HEAD                                                        | Applies GET rules                                                                                                                            | Same headers as GET              |
-| Picks `html` (including `?format=html`)                     | Calls `next` with original request                                                                                                           | HTML plus `Vary`                 |
-| `Accept: text/markdown` on a page                           | Calls `next` with original request, converts HTML                                                                                            | Markdown, same status            |
-| `.md` twin or `?format=md`                                  | Calls `next` with canonical URL and rewritten `Accept`, converts HTML (2xx only for twins)                                                   | Markdown, same status            |
-| Twin of a real `.md` file, a missing page or an error page  | The canonical URL answers neither 2xx HTML nor a 2xx response in the picked form, so `handle` calls `next` again with the original `.md` URL | Second response (`Vary` if HTML) |
-| Error HTML (404/500) via `Accept` or `?format=md`           | Converts HTML                                                                                                                                | Markdown, same status            |
-| 2xx response whose type is one of the picked form's `types` | Passes response                                                                                                                              | Copy with `Vary` appended        |
-| Other non-HTML response (image, JSON)                       | Passes response                                                                                                                              | Same `Response`, untouched       |
+| Request or response                                         | What `handle` does                                                                                                                       | Answer                           |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| Method other than GET or HEAD                               | Calls `next` with original request                                                                                                       | App response, untouched          |
+| HEAD                                                        | Applies GET rules                                                                                                                        | Same headers as GET              |
+| Picks `html` (including `?format=html`)                     | Calls `next` with original request                                                                                                       | HTML plus `Vary`                 |
+| `Accept: text/markdown` on a page                           | Calls `next` with original request, converts HTML                                                                                        | Markdown, same status            |
+| `.md` twin or `?format=md`                                  | Calls `next` with canonical URL and rewritten `Accept`, converts HTML (2xx only for twins)                                               | Markdown, same status            |
+| Twin of a real `.md` file, a missing page or an error page  | The canonical URL answers neither 2xx HTML, a 304 nor 2xx in the picked form, so `handle` calls `next` again with the original `.md` URL | Second response (`Vary` if HTML) |
+| 304 without a type, or for HTML                             | Passes the 304, minus the HTML's `ETag`                                                                                                  | 304 plus `Vary`                  |
+| Error HTML (404/500) via `Accept` or `?format=md`           | Converts HTML                                                                                                                            | Markdown, same status            |
+| 2xx response whose type is one of the picked form's `types` | Passes response                                                                                                                          | Copy with `Vary` appended        |
+| Other non-HTML response (image, JSON)                       | Passes response                                                                                                                          | Same `Response`, untouched       |
 
 ### Captured responses
 
@@ -103,7 +104,7 @@ curl -i -H 'Accept: text/markdown' 'http://localhost:3000/docs/guide?format=html
 GET /docs/guide?format=html  accept: text/markdown
 ```
 
-If a twin's canonical URL does not return 2xx HTML or a 2xx picked-form response, `handle` retries `next` with the original request. The app runs twice for real `.md` files and missing or error twins. It runs 0 times when a renderer answers without `next()`, and once otherwise.
+If a twin's canonical URL does not return 2xx HTML, a 304 or a 2xx picked-form response, `handle` retries `next` with the original request. The app runs twice for real `.md` files and missing or error twins. It runs 0 times when a renderer answers without `next()`, and once otherwise.
 
 ```sh
 curl -i http://localhost:3000/notes.md

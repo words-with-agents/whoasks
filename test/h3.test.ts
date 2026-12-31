@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vite-plus/test";
+import { H3 } from "h3";
+import { middleware } from "../src/h3.ts";
 import { whoasks } from "../src/index.ts";
 import type { Convert } from "../src/types.ts";
 import { agentText, createApp, result } from "./fixtures/h3-app.ts";
@@ -62,5 +64,24 @@ describe("whoasks/h3", () => {
     const response = await app.fetch(get("/notes.md", "*/*"));
     expect(response.status).toBe(200);
     expect(await response.text()).toBe("# Notes\n");
+  });
+
+  it("answers an unchanged twin with the app's 304", async () => {
+    const lastModified = "Tue, 01 Dec 2026 00:00:00 GMT";
+    const paths: string[] = [];
+    const dated = new H3().use(middleware(whoasks()));
+    dated.get("/guide", (event) => {
+      paths.push(event.url.pathname);
+      return event.req.headers.get("if-modified-since") === lastModified
+        ? new Response(null, { status: 304, headers: { "last-modified": lastModified } })
+        : new Response("<h1>Guide</h1>", { headers: { "content-type": "text/html" } });
+    });
+    const request = new Request(`${origin}/guide.md`, {
+      headers: { "if-modified-since": lastModified },
+    });
+    const response = await dated.fetch(request);
+    expect(response.status).toBe(304);
+    expect(response.headers.get("vary")).toBe("Accept");
+    expect(paths).toEqual(["/guide"]);
   });
 });

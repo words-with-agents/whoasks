@@ -589,6 +589,85 @@ describe("handle", () => {
   });
 });
 
+describe("a page the app calls unchanged", () => {
+  const since = "Tue, 01 Dec 2026 00:00:00 GMT";
+  const recheck = (path: string, accept?: string, method = "GET") =>
+    new Request(origin + path, {
+      method,
+      headers: { "if-modified-since": since, ...(accept && { accept }) },
+    });
+  const unchanged = (headers?: Record<string, string>) =>
+    vi.fn((request: Request) =>
+      new URL(request.url).pathname === "/guide"
+        ? new Response(null, { status: 304, headers: { "last-modified": since, ...headers } })
+        : html("missing", { status: 404 }),
+    );
+
+  it.each([
+    ["GET", "/guide.md", undefined],
+    ["HEAD", "/guide.md", undefined],
+    ["GET", "/guide?format=md", undefined],
+    ["GET", "/guide", "text/markdown"],
+  ])("keeps the 304 of %s %s after one app run", async (method, path, accept) => {
+    const next = unchanged({ etag: '"html"', "cache-control": "max-age=60" });
+    const response = await core({ convert }).handle(recheck(path, accept, method), next);
+    expect(response.status).toBe(304);
+    expect(response.body).toBeNull();
+    expect(next).toHaveBeenCalledOnce();
+    expect(response.headers.get("vary")).toBe("Accept");
+    expect(response.headers.get("etag")).toBeNull();
+    expect(response.headers.get("content-type")).toBeNull();
+    expect(response.headers.get("last-modified")).toBe(since);
+    expect(response.headers.get("cache-control")).toBe("max-age=60");
+  });
+
+  it("labels the 304 of a twin as Markdown when the app labels it as HTML", async () => {
+    const next = unchanged({ "content-type": "text/html", etag: '"html"' });
+    const response = await core({ convert }).handle(recheck("/guide.md"), next);
+    expect(response.status).toBe(304);
+    expect(response.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
+    expect(response.headers.get("etag")).toBeNull();
+    expect(next).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the 304 of a route that makes its own Markdown", async () => {
+    const own = { "content-type": "text/markdown", etag: '"own"' };
+    const next = unchanged(own);
+    const response = await core({ convert }).handle(recheck("/guide.md"), next);
+    expect(response.status).toBe(304);
+    expect(response.headers.get("etag")).toBe('"own"');
+    expect(next).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the ETag when the twin serves the page's HTML", async () => {
+    const site = core({ render: { markdown: () => undefined } });
+    const response = await site.handle(recheck("/guide.md"), unchanged({ etag: '"html"' }));
+    expect(response.status).toBe(304);
+    expect(response.headers.get("etag")).toBe('"html"');
+  });
+
+  it("still asks for the real .md file when the 304 is for another type", async () => {
+    const next = vi.fn((request: Request) =>
+      new URL(request.url).pathname === "/data"
+        ? new Response(null, { status: 304, headers: { "content-type": "application/json" } })
+        : new Response("# Data", { headers: { "content-type": "text/markdown" } }),
+    );
+    const response = await core({ convert }).handle(recheck("/data.md"), next);
+    expect(await response.text()).toBe("# Data");
+  });
+
+  it("returns the 304 of a real .md file", async () => {
+    const next = vi.fn((request: Request) =>
+      new URL(request.url).pathname === "/notes.md"
+        ? new Response(null, { status: 304, headers: { etag: '"file"' } })
+        : html("missing", { status: 404 }),
+    );
+    const response = await core({ convert }).handle(recheck("/notes.md"), next);
+    expect(response.status).toBe(304);
+    expect(response.headers.get("etag")).toBe('"file"');
+  });
+});
+
 describe("respond", () => {
   const result = { ok: true, errors: [] };
 
