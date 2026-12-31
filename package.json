@@ -68,6 +68,7 @@
     "esbuild": "catalog:",
     "glosslint": "catalog:",
     "h3": "catalog:",
+    "hono": "catalog:",
     "knip": "catalog:",
     "miniflare": "catalog:",
     "publint": "catalog:",

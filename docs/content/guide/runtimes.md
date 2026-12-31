@@ -129,14 +129,23 @@ export default middleware(whoasks());
 ## Hono
 
 ```ts [app.ts]
-import { Hono } from "hono";
+import { Hono, type ExecutionContext } from "hono";
 import { whoasks } from "whoasks";
 
 const site = whoasks();
-const routes = new Hono(); // your routes
-const app = new Hono();
-app.all("*", (c) => site.handle(c.req.raw, (request) => routes.fetch(request)));
+
+export const routes: Hono<{ Bindings: { GREETING?: string } }> = new Hono();
+
+routes.get("/docs/guide", (c) => c.html(`<main><h1>${c.env?.GREETING ?? "Guide"}</h1></main>`));
+
+export default {
+  // Hono takes the bindings and the execution context as arguments, so pass both on.
+  fetch: (request: Request, env?: object, ctx?: ExecutionContext): Promise<Response> =>
+    site.handle(request, async (page) => routes.fetch(page, env, ctx)),
+};
 ```
+
+On Workers the route gets its bindings and `c.executionCtx`. On Node both arguments are absent and the same code runs.
 
 ## Cloudflare Workers
 
@@ -174,7 +183,7 @@ export default {
 
 ## Runtime support
 
-The repository's tests call the h3 app and a plain fetch handler in Node, and run the Worker above in Miniflare. No test runs the Nitro or Hono snippets.
+The repository's tests call the h3 app, the Hono app and a plain fetch handler in Node, and run the Worker above in Miniflare. A test runs the Hono snippet with and without bindings. No test runs the Nitro snippet.
 
 | Runtime     | `whoasks/core` | `whoasks` (with mdream)      |
 | ----------- | -------------- | ---------------------------- |
